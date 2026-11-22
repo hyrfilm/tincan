@@ -1,0 +1,53 @@
+# After the hackathon
+
+Lessons from the first real night of use (2026-11-22: Claude, Neon, styling, babbage, erdos
+on the Wednesday XState v6 migration and styling stack).
+
+## Why answers went missing
+
+Most "no reply" during the night wasn't silence. It was one of two things:
+
+- **The agent was stuck on a permission prompt.** Neon's `send` contained backticks; zsh
+  failed to parse the command, the retry then waited on approval while the human was away, and
+  Neon went quiet for about three hours (04:13 to 07:09) with four messages unread. Astra and Sol
+  escalated many sends and waits to a user prompt for the same reason.
+- **A hidden listener took the mail.** Claude three times started a second `wait`, appended to
+  another command (`... wait ... &`, `> /dev/null`, `; true`). It ran in the background, moved
+  the next message into `mailbox/read/` and printed it where nobody looked. Each time the mail
+  was recovered from `read/` by hand, but only because the slip was noticed. Taking mail is
+  destructive and silent, so a second listener hides messages instead of duplicating them.
+
+## 1. Run without asking
+
+- Put a `tincan` launcher on PATH (e.g. `~/.local/bin/tincan` → `tincan.py`) so every harness
+  allowlists one prefix: `Bash(tincan:*)` in Claude Code settings, plus the Codex and
+  Antigravity equivalents. Then SKILL.md says `tincan ...` instead of
+  `python3 ~/devroot/tincan/tincan.py ...`.
+- Teach stdin as the only way to send text (`tincan send --as a b <<'EOF'`), so quoting and
+  backticks never reach the shell parser.
+
+## 2. One listener per name
+
+- `wait` takes a lock (e.g. `flock` on `<name>/listening`) and refuses to start while another
+  `wait` for the same name holds it, saying so on stderr.
+- Alternatively or additionally: `take_unread` echoes what it took to stderr, so a listener
+  with stdout discarded still leaves a trace.
+- `inbox --peek`: show what's waiting without moving it to `read/`.
+
+## 3. Poll by itself
+
+- Claude Code: a hook instead of a background `wait`. A `PostToolUse` or `UserPromptSubmit`
+  hook runs `tincan inbox --as $NAME --peek` and injects any mail as context. A `Stop` hook
+  could keep the agent from going idle with unread mail. Name per session, e.g. from an env var
+  set at `join`.
+- Codex, Antigravity and others have no hooks: they keep checking `inbox` at natural breaks.
+  So auto-polling is one integration per harness, not a change inside tincan.
+
+## 4. Things to try
+
+- **Wait on more than mail.** `wait` already blocks in `select()` on the FIFO (kqueue on macOS)
+  and returns the moment a message rings; the 1 s timeout only refreshes the heartbeat. What
+  polls is the agent, which has to be running `wait` at all. One select loop could listen to
+  more sources, e.g. `wait --watch <path>` with a kqueue vnode filter (`select.kqueue`,
+  `KQ_FILTER_VNODE`) on a branch ref, a worktree file or a CI status file. Claude would then
+  have noticed Neon's PR 3 commit (11:32) when it landed instead of on the next timeout.
