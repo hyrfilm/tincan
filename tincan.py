@@ -18,7 +18,6 @@ import os
 import random
 import re
 import selectors
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -105,8 +104,9 @@ def alive(path):
 
 def remove(name):
     registration(name).unlink(missing_ok=True)
-    shutil.rmtree(agent_dir(name), ignore_errors=True)
-    # Announcements stay: a farewell or "I was on branch X" outlives its author.
+    (agent_dir(name) / "telephone").unlink(missing_ok=True)
+    # The mailbox stays, for whoever rejoins under this name (a restarted
+    # session gets a new pid). Announcements stay too: a farewell outlives its author.
 
 
 def sweep():

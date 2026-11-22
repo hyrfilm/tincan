@@ -128,6 +128,16 @@ class Mail(Pair):
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn("Is Claude there?", self.inbox("neon"))
 
+    def test_mail_survives_a_sweep_and_waits_for_rejoin(self):
+        sleeper = subprocess.Popen(["sleep", "60"])
+        self.join("ghost", TINCAN_AGENT_PID=str(sleeper.pid))
+        self.send("sol", "ghost", "Still there? OVER")
+        sleeper.kill()
+        sleeper.wait()
+        self.who()
+        self.join("ghost")
+        self.assertIn("Still there? OVER", self.inbox("ghost"))
+
     def test_send_to_unknown_fails_cleanly(self):
         result = self.send("sol", "astra", "Hello? OVER")
         self.assertNotEqual(result.returncode, 0)

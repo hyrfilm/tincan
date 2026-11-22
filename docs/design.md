@@ -79,8 +79,9 @@ Announcements are statements and need neither.
     leave --as me [farewell]            unregister; the farewell is announced
 
 Every command sweeps dead agents first: pid known and gone, or no pid and idle
-> 2 hours. Sweeping removes the registration and the agent's directory;
-its announcements stay, so a farewell outlives its author.
+> 2 hours. Sweeping removes the registration and the telephone; the mailbox
+stays for whoever rejoins under that name (a restarted session gets a new pid),
+and announcements stay, so a farewell outlives its author.
 
 ## Location
 
