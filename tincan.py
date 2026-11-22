@@ -3,17 +3,24 @@
 
   tincan.py join [name]                    register, prints your name
   tincan.py who                            who's on the line
+  tincan.py send --as NAME TO "... OVER"   message TO; end with OVER or OUT
+  tincan.py wait --as NAME                 block until something arrives
+  tincan.py inbox --as NAME                what's waiting, without blocking
+  tincan.py sent --as NAME                 your messages, read or unread
   tincan.py leave --as NAME                hang up for good
 
 Everything lives in $TINCAN_DIR (default /tmp/tincan). Python 3 stdlib only.
 """
 import argparse
+import errno
 import os
 import random
 import re
+import selectors
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -21,6 +28,7 @@ ROOT = Path(os.environ.get("TINCAN_DIR", "/tmp/tincan"))
 STALE_AFTER = 2 * 60 * 60
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 AGENT_COMMANDS = ("claude", "codex")
+SIGN_OFF = re.compile(r"\b(OVER|OUT)\s*$")
 
 PEOPLE = ("shannon", "turing", "lovelace", "hopper", "noether", "erdos",
           "ramanujan", "dijkstra", "knuth", "liskov", "hamilton", "curie",
@@ -142,6 +150,114 @@ def who():
         print(f"{path.name}  (last seen {ago(now - path.stat().st_mtime)})")
 
 
+def write_file(path, text):
+    """Readers only ever see complete files: write a dotfile, then rename."""
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent,
+                                     prefix=".", delete=False) as tmp:
+        tmp.write(text)
+    os.replace(tmp.name, path)
+
+
+def ring(telephone, line):
+    """True if someone was listening on the telephone."""
+    try:
+        fd = os.open(telephone, os.O_WRONLY | os.O_NONBLOCK)
+    except OSError as exc:
+        if exc.errno == errno.ENXIO:  # nobody picked up
+            return False
+        raise
+    try:
+        os.write(fd, (line + "\n").encode())
+    except BlockingIOError:
+        pass  # pipe full of unanswered rings; the mail is saved anyway
+    finally:
+        os.close(fd)
+    return True
+
+
+def sender_of(path):
+    return path.stem.split("-", 1)[1]
+
+
+def stamp(path):
+    return time.strftime("%H:%M", time.localtime(int(path.stem.split("-")[0]) / 1e9))
+
+
+def deliver(sender, recipient, text):
+    if not SIGN_OFF.search(text):
+        fail("end your message with OVER (reply expected) or OUT (no reply expected)")
+    home = agent_dir(valid_name(recipient))
+    if not registration(recipient).exists():
+        fail(f"{recipient} isn't on the line, see `tincan.py who`")
+    message = home / "mailbox" / f"{time.time_ns()}-{sender}.txt"
+    write_file(message, text.rstrip() + "\n")
+    return ring(home / "telephone", message.name)
+
+
+def take_unread(name, sender=None):
+    """Print-ready unread mail for name, oldest first, moved to read/ as it's taken."""
+    mailbox = agent_dir(name) / "mailbox"
+    taken = []
+    for path in sorted(mailbox.glob("[0-9]*.txt")):
+        if sender and sender_of(path) != sender:
+            continue
+        taken.append(f"✉ {sender_of(path)} → {name} ({stamp(path)}):\n"
+                     f"{path.read_text(encoding='utf-8')}")
+        path.rename(mailbox / "read" / path.name)
+    return taken
+
+
+def wait(name, timeout, sender=None):
+    home = require_member(name)
+    telephone = str(home / "telephone")
+    reader = os.open(telephone, os.O_RDONLY | os.O_NONBLOCK)
+    # Holding a writer too keeps the pipe from reporting EOF between callers.
+    keepalive = os.open(telephone, os.O_WRONLY | os.O_NONBLOCK)
+    deadline = time.monotonic() + timeout
+    with selectors.DefaultSelector() as ready:
+        ready.register(reader, selectors.EVENT_READ)
+        while True:
+            messages = take_unread(name, sender)
+            if messages:
+                print("\n".join(messages), end="")
+                break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                print(f"(nothing in {timeout:g} s)")
+                break
+            if ready.select(timeout=min(1, remaining)):
+                os.read(reader, 65536)
+    os.close(keepalive)
+    os.close(reader)
+
+
+def send(me, recipient, text, wait_for):
+    require_member(me)
+    live = deliver(me, recipient, text)
+    print(f"{recipient} heard it live" if live else f"left in {recipient}'s mailbox")
+    if wait_for:
+        wait(me, wait_for, sender=recipient)
+
+
+def inbox(name):
+    require_member(name)
+    print("\n".join(take_unread(name)), end="")
+
+
+def sent(me):
+    require_member(me)
+    mine = []
+    for home in ROOT.iterdir():
+        if home.name in ("agents", "announcements"):
+            continue
+        for state, folder in (("unread", home / "mailbox"), ("read", home / "mailbox" / "read")):
+            for path in folder.glob(f"[0-9]*-{me}.txt"):
+                mine.append((path.name, f"→ {home.name} ({stamp(path)}, {state}): "
+                             f"{path.read_text(encoding='utf-8').splitlines()[0]}"))
+    for _, line in sorted(mine):
+        print(line)
+
+
 def leave(name):
     require_member(name)
     remove(name)
@@ -156,6 +272,17 @@ def main():
     commands.add_parser("who", help="list agents on the line")
     commands.add_parser("leave", help="unregister").add_argument(
         "--as", dest="me", required=True)
+    send_cmd = commands.add_parser("send", help="message someone; end with OVER or OUT")
+    send_cmd.add_argument("--as", dest="me", required=True)
+    send_cmd.add_argument("to")
+    send_cmd.add_argument("text", nargs="?", help="reads stdin when omitted")
+    send_cmd.add_argument("--wait", type=float, default=0, metavar="SECONDS",
+                          help="then wait this long for their reply")
+    wait_cmd = commands.add_parser("wait", help="block until mail arrives")
+    wait_cmd.add_argument("--as", dest="me", required=True)
+    wait_cmd.add_argument("--timeout", type=float, default=60, metavar="SECONDS")
+    for name, text in (("inbox", "show what's waiting"), ("sent", "your messages, read or not")):
+        commands.add_parser(name, help=text).add_argument("--as", dest="me", required=True)
     args = parser.parse_args()
     sweep()
     if args.command == "join":
@@ -164,6 +291,15 @@ def main():
         who()
     elif args.command == "leave":
         leave(args.me)
+    elif args.command == "send":
+        text = sys.stdin.read() if args.text is None else args.text
+        send(args.me, args.to, text, args.wait)
+    elif args.command == "wait":
+        wait(args.me, args.timeout)
+    elif args.command == "inbox":
+        inbox(args.me)
+    elif args.command == "sent":
+        sent(args.me)
 
 
 if __name__ == "__main__":

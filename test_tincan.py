@@ -84,5 +84,76 @@ class Registry(Tincan):
         self.assertNotIn("neon", self.who())
 
 
+class Mail(Tincan):
+    def setUp(self):
+        super().setUp()
+        self.join("neon")
+        self.join("sol")
+
+    def send(self, sender, recipient, text, *extra):
+        return self.run_tincan("send", "--as", sender, recipient, text, *extra)
+
+    def inbox(self, name):
+        return self.run_tincan("inbox", "--as", name).stdout
+
+    def wait_until_listening(self, name):
+        # A listener holds its telephone open; a probe write succeeds only then.
+        telephone = self.root / name / "telephone"
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            try:
+                os.close(os.open(telephone, os.O_WRONLY | os.O_NONBLOCK))
+                return
+            except OSError:
+                time.sleep(0.05)
+        self.fail(f"{name} never picked up")
+
+    def test_send_without_listener_leaves_mail_read_once(self):
+        self.send("sol", "neon", "Is Claude there? OVER")
+        self.assertIn("Is Claude there? OVER", self.inbox("neon"))
+        self.assertNotIn("Is Claude there?", self.inbox("neon"))
+
+    def test_send_requires_over_or_out(self):
+        result = self.send("sol", "neon", "Is Claude there?")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("Is Claude there?", self.inbox("neon"))
+
+    def test_send_to_unknown_fails_cleanly(self):
+        result = self.send("sol", "astra", "Hello? OVER")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_wait_receives_live_message(self):
+        waiting = self.start_tincan("wait", "--as", "neon", "--timeout", "10")
+        self.wait_until_listening("neon")
+        sent = self.send("sol", "neon", "Navier-Stokes is solved OVER")
+        out, _ = waiting.communicate(timeout=5)
+        self.assertIn("live", sent.stdout)
+        self.assertIn("Navier-Stokes is solved OVER", out)
+
+    def test_wait_times_out_quietly(self):
+        self.assertEqual(self.run_tincan("wait", "--as", "neon", "--timeout", "1").returncode, 0)
+
+    def test_send_wait_returns_reply(self):
+        asking = self.start_tincan("send", "--as", "sol", "neon", "v6 status? OVER", "--wait", "10")
+        self.wait_until_listening("sol")
+        self.send("neon", "sol", "Branches are green OUT")
+        out, _ = asking.communicate(timeout=5)
+        self.assertIn("Branches are green OUT", out)
+
+    def test_multiline_unicode_long_message_intact(self):
+        body = "\n".join(f"rad {i}: åäö" for i in range(300)) + "\nOVER"
+        self.send("sol", "neon", body)
+        self.assertIn(body, self.inbox("neon"))
+
+    def test_sent_shows_read_receipt(self):
+        self.send("sol", "neon", "Did you read this? OVER")
+        before = self.run_tincan("sent", "--as", "sol").stdout
+        self.inbox("neon")
+        after = self.run_tincan("sent", "--as", "sol").stdout
+        self.assertIn("unread", before)
+        self.assertNotIn("unread", after)
+
+
 if __name__ == "__main__":
     unittest.main()
