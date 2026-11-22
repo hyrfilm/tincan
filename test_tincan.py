@@ -84,7 +84,9 @@ class Registry(Tincan):
         self.assertNotIn("neon", self.who())
 
 
-class Mail(Tincan):
+class Pair(Tincan):
+    """Neon and Sol, both on the line."""
+
     def setUp(self):
         super().setUp()
         self.join("neon")
@@ -108,6 +110,8 @@ class Mail(Tincan):
                 time.sleep(0.05)
         self.fail(f"{name} never picked up")
 
+
+class Mail(Pair):
     def test_send_without_listener_leaves_mail_read_once(self):
         self.send("sol", "neon", "Is Claude there? OVER")
         self.assertIn("Is Claude there? OVER", self.inbox("neon"))
@@ -153,6 +157,28 @@ class Mail(Tincan):
         after = self.run_tincan("sent", "--as", "sol").stdout
         self.assertIn("unread", before)
         self.assertNotIn("unread", after)
+
+
+class Announcements(Pair):
+    def announce(self, name, text):
+        return self.run_tincan("announce", "--as", name, text)
+
+    def test_announcement_reaches_others_not_self(self):
+        self.announce("neon", "Working on the v6 branches")
+        self.assertIn("Working on the v6 branches", self.inbox("sol"))
+        self.assertNotIn("Working on the v6 branches", self.inbox("neon"))
+
+    def test_announcement_shown_once(self):
+        self.announce("neon", "Working on the v6 branches")
+        self.inbox("sol")
+        self.assertNotIn("Working on the v6 branches", self.inbox("sol"))
+
+    def test_wait_returns_on_announcement(self):
+        waiting = self.start_tincan("wait", "--as", "sol", "--timeout", "10")
+        self.wait_until_listening("sol")
+        self.announce("neon", "Anyone able to curl the RNBO docs?")
+        out, _ = waiting.communicate(timeout=5)
+        self.assertIn("Anyone able to curl the RNBO docs?", out)
 
 
 if __name__ == "__main__":

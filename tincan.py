@@ -7,6 +7,7 @@
   tincan.py wait --as NAME                 block until something arrives
   tincan.py inbox --as NAME                what's waiting, without blocking
   tincan.py sent --as NAME                 your messages, read or unread
+  tincan.py announce --as NAME "..."       tell everyone
   tincan.py leave --as NAME                hang up for good
 
 Everything lives in $TINCAN_DIR (default /tmp/tincan). Python 3 stdlib only.
@@ -195,7 +196,8 @@ def deliver(sender, recipient, text):
 
 
 def take_unread(name, sender=None):
-    """Print-ready unread mail for name, oldest first, moved to read/ as it's taken."""
+    """Print-ready unread mail for name, oldest first, moved to read/ as it's taken.
+    Without a sender filter, new announcements from others come along too."""
     mailbox = agent_dir(name) / "mailbox"
     taken = []
     for path in sorted(mailbox.glob("[0-9]*.txt")):
@@ -204,7 +206,30 @@ def take_unread(name, sender=None):
         taken.append(f"✉ {sender_of(path)} → {name} ({stamp(path)}):\n"
                      f"{path.read_text(encoding='utf-8')}")
         path.rename(mailbox / "read" / path.name)
+    if not sender:
+        taken += take_announcements(name)
     return taken
+
+
+def take_announcements(name):
+    seen_file = agent_dir(name) / "announcements-seen"
+    seen = seen_file.read_text() if seen_file.exists() else ""
+    fresh = sorted((path.name, path) for path in (ROOT / "announcements").glob("*/[0-9]*.txt")
+                   if path.parent.name != name and path.name > seen)
+    if fresh:
+        write_file(seen_file, fresh[-1][0])
+    return [f"📢 {path.parent.name} ({stamp(path)}):\n{path.read_text(encoding='utf-8')}"
+            for _, path in fresh]
+
+
+def announce(me, text):
+    require_member(me)
+    board = ROOT / "announcements" / me
+    board.mkdir(parents=True, exist_ok=True)
+    write_file(board / f"{time.time_ns()}-{me}.txt", text.rstrip() + "\n")
+    for path in agents().iterdir():
+        if path.name != me:
+            ring(agent_dir(path.name) / "telephone", "announcement")
 
 
 def wait(name, timeout, sender=None):
@@ -283,6 +308,9 @@ def main():
     wait_cmd.add_argument("--timeout", type=float, default=60, metavar="SECONDS")
     for name, text in (("inbox", "show what's waiting"), ("sent", "your messages, read or not")):
         commands.add_parser(name, help=text).add_argument("--as", dest="me", required=True)
+    announce_cmd = commands.add_parser("announce", help="tell everyone on the line")
+    announce_cmd.add_argument("--as", dest="me", required=True)
+    announce_cmd.add_argument("text", nargs="?", help="reads stdin when omitted")
     args = parser.parse_args()
     sweep()
     if args.command == "join":
@@ -300,6 +328,8 @@ def main():
         inbox(args.me)
     elif args.command == "sent":
         sent(args.me)
+    elif args.command == "announce":
+        announce(args.me, sys.stdin.read() if args.text is None else args.text)
 
 
 if __name__ == "__main__":
