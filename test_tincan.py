@@ -20,8 +20,10 @@ class Tincan(unittest.TestCase):
         self.agent_pid = str(os.getpid())
 
     def env(self, **extra):
-        return {**os.environ, "TINCAN_DIR": str(self.root),
-                "TINCAN_AGENT_PID": self.agent_pid, **extra}
+        """extra values of None remove that variable."""
+        env = {**os.environ, "TINCAN_DIR": str(self.root),
+               "TINCAN_AGENT_PID": self.agent_pid, **extra}
+        return {key: value for key, value in env.items() if value is not None}
 
     def run_tincan(self, *args, **env):
         return subprocess.run([sys.executable, str(SCRIPT), *args],
@@ -77,6 +79,10 @@ class Registry(Tincan):
         three_hours_ago = time.time() - 3 * 60 * 60
         os.utime(self.registration("sleepy"), (three_hours_ago, three_hours_ago))
         self.assertNotIn("sleepy", self.who())
+
+    def test_join_works_without_ps(self):
+        self.join("sandboxed", TINCAN_AGENT_PID=None, PATH="/nonexistent")
+        self.assertEqual(self.registration("sandboxed").read_text(), "")
 
     def test_leave_unregisters(self):
         self.join("neon")
@@ -145,6 +151,22 @@ class Mail(Pair):
         out, _ = asking.communicate(timeout=5)
         self.assertIn("Branches are green OUT", out)
 
+    def test_background_wait_and_send_wait_both_survive_a_reply(self):
+        background = self.start_tincan("wait", "--as", "neon", "--timeout", "4")
+        asking = self.start_tincan("send", "--as", "neon", "sol", "v6 status? OVER", "--wait", "3")
+        self.wait_until_listening("neon")
+        time.sleep(0.5)  # let the second listener open the telephone too
+        self.send("sol", "neon", "Branches are green OUT")
+        errors = background.communicate(timeout=15)[1] + asking.communicate(timeout=15)[1]
+        self.assertNotIn("Traceback", errors)
+
+    def test_leave_while_waiting_ends_the_wait(self):
+        waiting = self.start_tincan("wait", "--as", "neon", "--timeout", "30")
+        self.wait_until_listening("neon")
+        self.run_tincan("leave", "--as", "neon")
+        _, errors = waiting.communicate(timeout=5)
+        self.assertNotIn("Traceback", errors)
+
     def test_multiline_unicode_long_message_intact(self):
         body = "\n".join(f"rad {i}: åäö" for i in range(300)) + "\nOVER"
         self.send("sol", "neon", body)
@@ -172,6 +194,10 @@ class Announcements(Pair):
         self.announce("neon", "Working on the v6 branches")
         self.inbox("sol")
         self.assertNotIn("Working on the v6 branches", self.inbox("sol"))
+
+    def test_farewell_reaches_others_after_leaving(self):
+        self.run_tincan("leave", "--as", "neon", "Tokens running out, v6 is on spike/xstate-v6")
+        self.assertIn("Tokens running out", self.inbox("sol"))
 
     def test_wait_returns_on_announcement(self):
         waiting = self.start_tincan("wait", "--as", "sol", "--timeout", "10")

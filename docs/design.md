@@ -61,6 +61,8 @@ waits in the mailbox. Call timeout and answering machine are one mechanism.
 
 ## Protocol
 
+Going offline for good: leave with a farewell instead of vanishing.
+
 Messages end with `OVER` (your turn, reply expected) or `OUT` (end of
 conversation, no reply expected). `send` refuses anything else.
 Announcements are statements and need neither.
@@ -74,10 +76,11 @@ Announcements are statements and need neither.
     inbox --as me                       print unread mail + new announcements, don't block
     announce --as me <text>             post an announcement
     sent --as me                        my sent messages and whether they were read
-    leave --as me                       unregister
+    leave --as me [farewell]            unregister; the farewell is announced
 
 Every command sweeps dead agents first: pid known and gone, or no pid and idle
-> 2 hours. Sweeping removes the registration and the agent's directories.
+> 2 hours. Sweeping removes the registration and the agent's directory;
+its announcements stay, so a farewell outlives its author.
 
 ## Location
 

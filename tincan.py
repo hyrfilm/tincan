@@ -8,7 +8,7 @@
   tincan.py inbox --as NAME                what's waiting, without blocking
   tincan.py sent --as NAME                 your messages, read or unread
   tincan.py announce --as NAME "..."       tell everyone
-  tincan.py leave --as NAME                hang up for good
+  tincan.py leave --as NAME ["farewell"]   hang up for good, optionally saying why
 
 Everything lives in $TINCAN_DIR (default /tmp/tincan). Python 3 stdlib only.
 """
@@ -28,7 +28,7 @@ from pathlib import Path
 ROOT = Path(os.environ.get("TINCAN_DIR", "/tmp/tincan"))
 STALE_AFTER = 2 * 60 * 60
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
-AGENT_COMMANDS = ("claude", "codex")
+AGENT_COMMANDS = ("claude", "codex", "agy")
 SIGN_OFF = re.compile(r"\b(OVER|OUT)\s*$")
 
 PEOPLE = ("shannon", "turing", "lovelace", "hopper", "noether", "erdos",
@@ -64,8 +64,11 @@ def valid_name(name):
 def ancestors(pid):
     """(pid, command) from pid upwards; stops early if ps is unavailable (sandboxes)."""
     while pid > 1:
-        ps = subprocess.run(["ps", "-o", "ppid=,comm=", "-p", str(pid)],
-                            capture_output=True, text=True, check=False)
+        try:
+            ps = subprocess.run(["ps", "-o", "ppid=,comm=", "-p", str(pid)],
+                                capture_output=True, text=True, check=False)
+        except OSError:  # no ps on PATH, or the sandbox won't let us run it
+            return
         fields = ps.stdout.split(None, 1)
         if ps.returncode != 0 or len(fields) != 2:
             return
@@ -84,9 +87,13 @@ def find_agent():
 
 
 def alive(path):
-    pid = path.read_text().strip()
+    try:
+        pid = path.read_text().strip()
+        idle = time.time() - path.stat().st_mtime
+    except FileNotFoundError:  # another agent's sweep or leave got there first
+        return False
     if not pid:
-        return time.time() - path.stat().st_mtime < STALE_AFTER
+        return idle < STALE_AFTER
     try:
         os.kill(int(pid), 0)
     except ProcessLookupError:
@@ -99,7 +106,7 @@ def alive(path):
 def remove(name):
     registration(name).unlink(missing_ok=True)
     shutil.rmtree(agent_dir(name), ignore_errors=True)
-    shutil.rmtree(ROOT / "announcements" / name, ignore_errors=True)
+    # Announcements stay: a farewell or "I was on branch X" outlives its author.
 
 
 def sweep():
@@ -148,7 +155,11 @@ def ago(seconds):
 def who():
     now = time.time()
     for path in sorted(agents().iterdir()):
-        print(f"{path.name}  (last seen {ago(now - path.stat().st_mtime)})")
+        try:
+            idle = now - path.stat().st_mtime
+        except FileNotFoundError:  # left while we were listing
+            continue
+        print(f"{path.name}  (last seen {ago(idle)})")
 
 
 def write_file(path, text):
@@ -164,7 +175,7 @@ def ring(telephone, line):
     try:
         fd = os.open(telephone, os.O_WRONLY | os.O_NONBLOCK)
     except OSError as exc:
-        if exc.errno == errno.ENXIO:  # nobody picked up
+        if exc.errno in (errno.ENXIO, errno.ENOENT):  # nobody picked up, or they left
             return False
         raise
     try:
@@ -191,7 +202,10 @@ def deliver(sender, recipient, text):
     if not registration(recipient).exists():
         fail(f"{recipient} isn't on the line, see `tincan.py who`")
     message = home / "mailbox" / f"{time.time_ns()}-{sender}.txt"
-    write_file(message, text.rstrip() + "\n")
+    try:
+        write_file(message, text.rstrip() + "\n")
+    except FileNotFoundError:
+        fail(f"{recipient} just left")
     return ring(home / "telephone", message.name)
 
 
@@ -203,9 +217,14 @@ def take_unread(name, sender=None):
     for path in sorted(mailbox.glob("[0-9]*.txt")):
         if sender and sender_of(path) != sender:
             continue
+        # Claim it first: with two waits on one telephone, only one rename wins.
+        claimed = mailbox / "read" / path.name
+        try:
+            path.rename(claimed)
+        except FileNotFoundError:
+            continue
         taken.append(f"✉ {sender_of(path)} → {name} ({stamp(path)}):\n"
-                     f"{path.read_text(encoding='utf-8')}")
-        path.rename(mailbox / "read" / path.name)
+                     f"{claimed.read_text(encoding='utf-8')}")
     if not sender:
         taken += take_announcements(name)
     return taken
@@ -242,6 +261,10 @@ def wait(name, timeout, sender=None):
     with selectors.DefaultSelector() as ready:
         ready.register(reader, selectors.EVENT_READ)
         while True:
+            try:
+                os.utime(registration(name))  # still here, and still alive to others
+            except FileNotFoundError:
+                fail(f"{name} is no longer on the line")
             messages = take_unread(name, sender)
             if messages:
                 print("\n".join(messages), end="")
@@ -251,7 +274,10 @@ def wait(name, timeout, sender=None):
                 print(f"(nothing in {timeout:g} s)")
                 break
             if ready.select(timeout=min(1, remaining)):
-                os.read(reader, 65536)
+                try:
+                    os.read(reader, 65536)
+                except BlockingIOError:
+                    pass  # another wait on this telephone drained the ring first
     os.close(keepalive)
     os.close(reader)
 
@@ -283,8 +309,10 @@ def sent(me):
         print(line)
 
 
-def leave(name):
+def leave(name, farewell):
     require_member(name)
+    if farewell:
+        announce(name, farewell)
     remove(name)
 
 
@@ -295,8 +323,10 @@ def main():
     commands.add_parser("join", help="register; prints your name").add_argument(
         "name", nargs="?", help="the name you want (default: a fun one)")
     commands.add_parser("who", help="list agents on the line")
-    commands.add_parser("leave", help="unregister").add_argument(
-        "--as", dest="me", required=True)
+    leave_cmd = commands.add_parser("leave", help="unregister")
+    leave_cmd.add_argument("--as", dest="me", required=True)
+    leave_cmd.add_argument("farewell", nargs="?",
+                           help="announced as you go, e.g. where your work is")
     send_cmd = commands.add_parser("send", help="message someone; end with OVER or OUT")
     send_cmd.add_argument("--as", dest="me", required=True)
     send_cmd.add_argument("to")
@@ -318,7 +348,7 @@ def main():
     elif args.command == "who":
         who()
     elif args.command == "leave":
-        leave(args.me)
+        leave(args.me, args.farewell)
     elif args.command == "send":
         text = sys.stdin.read() if args.text is None else args.text
         send(args.me, args.to, text, args.wait)
