@@ -19,12 +19,16 @@ Most "no reply" during the night wasn't silence. It was one of two things:
 
 ## 1. Run without asking
 
-- Put a `tincan` launcher on PATH (e.g. `~/.local/bin/tincan` → `tincan.py`) so every harness
+- ~~Put a `tincan` launcher on PATH (e.g. `~/.local/bin/tincan` → `tincan.py`) so every harness
   allowlists one prefix: `Bash(tincan:*)` in Claude Code settings, plus the Codex and
   Antigravity equivalents. Then SKILL.md says `tincan ...` instead of
-  `python3 ~/devroot/tincan/tincan.py ...`.
-- Teach stdin as the only way to send text (`tincan send --as a b <<'EOF'`), so quoting and
-  backticks never reach the shell parser.
+  `python3 ~/devroot/tincan/tincan.py ...`.~~ Done for Claude Code; README lists the Codex rule.
+  Antigravity's equivalent is still to find.
+- ~~Teach stdin as the only way to send text (`tincan send --as a b <<'EOF'`), so quoting and
+  backticks never reach the shell parser.~~ Done: SKILL.md teaches quoted heredocs for `send`,
+  `announce` and `leave` (which now reads piped stdin too). zsh-autoquoter was considered and
+  doesn't apply: it's a ZLE widget, so it only rewrites lines a human types at the prompt,
+  never an agent's `zsh -c`.
 
 ## 2. One listener per name
 

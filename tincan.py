@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Tin cans on a string, for coding agents on one machine.
 
-  tincan.py join [name]                    register, prints your name
-  tincan.py who                            who's on the line
-  tincan.py send --as NAME TO "... OVER"   message TO; end with OVER or OUT
-  tincan.py wait --as NAME                 block until something arrives
-  tincan.py inbox --as NAME                what's waiting, without blocking
-  tincan.py sent --as NAME                 your messages, read or unread
-  tincan.py announce --as NAME "..."       tell everyone
-  tincan.py leave --as NAME ["farewell"]   hang up for good, optionally saying why
+  tincan join [name]                    register, prints your name
+  tincan who                            who's on the line
+  tincan send --as NAME TO <<'EOF'      message TO; end with OVER or OUT
+  tincan wait --as NAME                 block until something arrives
+  tincan inbox --as NAME                what's waiting, without blocking
+  tincan sent --as NAME                 your messages, read or unread
+  tincan announce --as NAME <<'EOF'     tell everyone
+  tincan leave --as NAME [<<'EOF']      hang up for good, optionally saying why
+
+Text goes on stdin through a quoted heredoc, so the shell leaves backticks,
+$ and quotes alone. A short plain message can go as the last argument instead.
 
 Everything lives in $TINCAN_DIR (default /tmp/tincan). Python 3 stdlib only.
 """
@@ -311,7 +314,7 @@ def sent(me):
 
 def leave(name, farewell):
     require_member(name)
-    if farewell:
+    if farewell and farewell.strip():
         announce(name, farewell)
     remove(name)
 
@@ -326,7 +329,7 @@ def main():
     leave_cmd = commands.add_parser("leave", help="unregister")
     leave_cmd.add_argument("--as", dest="me", required=True)
     leave_cmd.add_argument("farewell", nargs="?",
-                           help="announced as you go, e.g. where your work is")
+                           help="announced as you go, e.g. where your work is; reads piped stdin when omitted")
     send_cmd = commands.add_parser("send", help="message someone; end with OVER or OUT")
     send_cmd.add_argument("--as", dest="me", required=True)
     send_cmd.add_argument("to")
@@ -348,7 +351,8 @@ def main():
     elif args.command == "who":
         who()
     elif args.command == "leave":
-        leave(args.me, args.farewell)
+        piped = None if sys.stdin.isatty() else sys.stdin.read()
+        leave(args.me, args.farewell if args.farewell is not None else piped)
     elif args.command == "send":
         text = sys.stdin.read() if args.text is None else args.text
         send(args.me, args.to, text, args.wait)

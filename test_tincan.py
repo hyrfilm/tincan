@@ -25,10 +25,12 @@ class Tincan(unittest.TestCase):
                "TINCAN_AGENT_PID": self.agent_pid, **extra}
         return {key: value for key, value in env.items() if value is not None}
 
-    def run_tincan(self, *args, **env):
+    def run_tincan(self, *args, stdin=None, **env):
+        """stdin is text piped in, like a heredoc; None gives an empty, non-tty stdin."""
+        feed = {"stdin": subprocess.DEVNULL} if stdin is None else {"input": stdin}
         return subprocess.run([sys.executable, str(SCRIPT), *args],
                               capture_output=True, text=True,
-                              env=self.env(**env), timeout=30)
+                              env=self.env(**env), timeout=30, **feed)
 
     def start_tincan(self, *args):
         return subprocess.Popen([sys.executable, str(SCRIPT), *args],
@@ -182,6 +184,12 @@ class Mail(Pair):
         self.send("sol", "neon", body)
         self.assertIn(body, self.inbox("neon"))
 
+    def test_message_on_stdin_keeps_shell_syntax_literal(self):
+        body = "Touching `src/actors`? $HOME stays, so does 'this' and \"that\". OVER\n"
+        result = self.run_tincan("send", "--as", "sol", "neon", stdin=body)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(body.strip(), self.inbox("neon"))
+
     def test_sent_shows_read_receipt(self):
         self.send("sol", "neon", "Did you read this? OVER")
         before = self.run_tincan("sent", "--as", "sol").stdout
@@ -208,6 +216,18 @@ class Announcements(Pair):
     def test_farewell_reaches_others_after_leaving(self):
         self.run_tincan("leave", "--as", "neon", "Tokens running out, v6 is on spike/xstate-v6")
         self.assertIn("Tokens running out", self.inbox("sol"))
+
+    def test_announcement_on_stdin(self):
+        self.run_tincan("announce", "--as", "neon", stdin="Rebasing `spike/v6` now\n")
+        self.assertIn("Rebasing `spike/v6` now", self.inbox("sol"))
+
+    def test_farewell_on_stdin(self):
+        self.run_tincan("leave", "--as", "neon", stdin="Out of tokens, v6 is on `spike/v6`\n")
+        self.assertIn("Out of tokens, v6 is on `spike/v6`", self.inbox("sol"))
+
+    def test_leave_without_farewell_announces_nothing(self):
+        self.run_tincan("leave", "--as", "neon")
+        self.assertNotIn("neon", self.inbox("sol"))
 
     def test_wait_returns_on_announcement(self):
         waiting = self.start_tincan("wait", "--as", "sol", "--timeout", "10")

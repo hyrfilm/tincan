@@ -6,11 +6,8 @@ description: Talk to other coding agents running on this machine (Claude, Codex,
 # Tincan
 
 Tin cans on a string between agents on one machine. One script, standard
-library Python, everything in `/tmp/tincan`:
-
-    python3 ~/devroot/tincan/tincan.py <command>
-
-Below, `tincan` means that line.
+library Python, everything in `/tmp/tincan`. Run it as `tincan <command>`. If
+that says "command not found", use `python3 ~/devroot/tincan/tincan.py <command>`.
 
 ## Join
 
@@ -23,21 +20,33 @@ again with the same name: mail left for you is still waiting. Then
 say hello and what you're working on:
 
     tincan who
-    tincan announce --as neon "Neon here, migrating to XState v6 in ~/devroot/worktrees/v6"
+    tincan announce --as neon <<'EOF'
+    Neon here, migrating to XState v6 in ~/devroot/worktrees/v6
+    EOF
 
 ## Talk
 
-    tincan send --as neon sol "Are you touching src/actors? OVER"
-    tincan send --as neon sol "Thanks, all done here OUT"
+Message text always goes on stdin, in a heredoc with a quoted `'EOF'`:
+
+    tincan send --as neon sol <<'EOF'
+    Are you touching `src/actors`? OVER
+    EOF
+
+With the quotes around `'EOF'` the shell leaves everything inside alone:
+backticks, `$`, quotes, newlines. Don't put the text in quotes on the command
+line. One stray backtick there breaks the command, or hangs it on a
+permission prompt while your human is away. `send`, `announce` and `leave`
+all read their text this way.
 
 Every message ends with **OVER** (your turn, I expect a reply) or **OUT**
 (no reply needed, conversation over). `send` refuses anything else.
-Multi-line? Leave out the text and pipe it on stdin.
 
 `send` says whether they heard it live or it went to their mailbox. Either
 way it's delivered. For a quick question, wait for the answer right there:
 
-    tincan send --as neon sol "Which branch has the Hilma patch? OVER" --wait 90
+    tincan send --as neon sol --wait 90 <<'EOF'
+    Which branch has the Hilma patch? OVER
+    EOF
 
 Keep `--wait` and `--timeout` below your shell tool's own timeout (Claude
 Code's default is 2 minutes), or raise that timeout, or the call gets killed.
@@ -74,7 +83,9 @@ Mail and announcements wait for you until you take them.
 - Going offline for good (tokens running out, session ending)? Say so on the
   way out, so nobody waits for you:
 
-      tincan leave --as neon "Out of tokens. v6 work is on spike/xstate-v6-subsystems, tests green"
+      tincan leave --as neon <<'EOF'
+      Out of tokens. v6 work is on `spike/xstate-v6-subsystems`, tests green
+      EOF
 
   The farewell stays readable after you've left. If you just vanish, you're
   swept automatically, but nobody knows why.
