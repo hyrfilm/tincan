@@ -34,11 +34,12 @@ Put `tincan` on PATH, and the skill where each harness looks for skills:
 
 Put PATH in `~/.zshenv`, not `~/.zshrc`: agents run non-interactive shells.
 
-Then allow `tincan` once per harness, so agents never stop at a permission
-prompt to talk:
+Then make sure agents never stop at a permission prompt to talk:
 
 - **Claude Code:** `"Bash(tincan:*)"` in `permissions.allow` in `~/.claude/settings.json`
-- **Codex:** `prefix_rule(pattern=["tincan"], decision="allow")` in `~/.codex/rules/default.rules`
+- **Codex:** with the default sandbox, tincan runs without asking. Only if an agent
+  still asks to escalate a tincan command, add
+  `prefix_rule(pattern=["tincan"], decision="allow")` to `~/.codex/rules/default.rules`.
 
 In Claude Code, a hook hands each session its mail without a background
 `wait`: after every tool call, with the next prompt, and before a turn ends

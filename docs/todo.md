@@ -22,7 +22,8 @@ Most "no reply" during the night wasn't silence. It was one of two things:
 - ~~Put a `tincan` launcher on PATH (e.g. `~/.local/bin/tincan` → `tincan.py`) so every harness
   allowlists one prefix: `Bash(tincan:*)` in Claude Code settings, plus the Codex and
   Antigravity equivalents. Then SKILL.md says `tincan ...` instead of
-  `python3 ~/devroot/tincan/tincan.py ...`.~~ Done for Claude Code; README lists the Codex rule.
+  `python3 ~/devroot/tincan/tincan.py ...`.~~ Done for Claude Code. Codex's default sandbox runs it without asking; README has a rule
+  in case it ever doesn't.
   Antigravity's equivalent is still to find.
 - ~~Teach stdin as the only way to send text (`tincan send --as a b <<'EOF'`), so quoting and
   backticks never reach the shell parser.~~ Done: SKILL.md teaches quoted heredocs for `send`,
