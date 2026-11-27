@@ -23,7 +23,8 @@ class Tincan(unittest.TestCase):
     def env(self, **extra):
         """extra values of None remove that variable."""
         env = {**os.environ, "TINCAN_DIR": str(self.root),
-               "TINCAN_AGENT_PID": self.agent_pid, "CLAUDE_CODE_SESSION_ID": None, **extra}
+               "TINCAN_AGENT_PID": self.agent_pid, "CLAUDE_CODE_SESSION_ID": None,
+               "ANTIGRAVITY_CONVERSATION_ID": None, "CODEX_THREAD_ID": None, **extra}
         return {key: value for key, value in env.items() if value is not None}
 
     def run_tincan(self, *args, stdin=None, **env):
@@ -365,7 +366,97 @@ class ClaudeCodeHook(Tincan):
         self.run_tincan("send", "--as", "sol", "neon", "Hi OVER")
         self.assertIsNone(self.hook("PostToolUse"))
 
+    def test_an_inherited_second_session_id_records_nothing(self):
+        self.run_tincan("leave", "--as", "neon")
+        self.join("neon", CLAUDE_CODE_SESSION_ID="session-neon", CODEX_THREAD_ID="thread-x")
+        self.run_tincan("send", "--as", "sol", "neon", "Hi OVER")
+        self.assertIsNone(self.hook("PostToolUse"))
+
     def test_never_breaks_the_session_on_bad_input(self):
         for stdin in ("", "not json", "[]"):
             result = self.run_tincan("hook", stdin=stdin)
             self.assertEqual((result.returncode, result.stdout), (0, ""), stdin)
+
+
+class AntigravityHook(Tincan):
+    """agy's hooks speak camelCase and inject steps rather than context."""
+
+    def setUp(self):
+        super().setUp()
+        self.join("curie", ANTIGRAVITY_CONVERSATION_ID="conv-curie")
+        self.join("sol")
+
+    def hook(self, event):
+        result = self.run_tincan("hook", stdin=json.dumps(
+            {"conversationId": "conv-curie", "hookEventName": event, "cwd": "/tmp"}))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout) if result.stdout.strip() else None
+
+    def test_mail_is_injected_before_the_next_model_call(self):
+        self.run_tincan("send", "--as", "sol", "curie", "PR 3 is up OVER")
+        step = self.hook("PreInvocation")["injectSteps"][0]["systemMessage"]["systemMessage"]
+        self.assertIn("PR 3 is up OVER", step)
+        self.assertIsNone(self.hook("PreInvocation"))
+
+    def test_unread_mail_keeps_the_agent_going(self):
+        self.run_tincan("send", "--as", "sol", "curie", "Still there? OVER")
+        output = self.hook("Stop")
+        self.assertEqual(output["decision"], "continue")
+        self.assertIn("Still there? OVER", output["reason"])
+
+
+class CodexWakeUp(Tincan):
+    """Mail nobody hears live wakes a Codex agent through `codex queue`."""
+
+    def setUp(self):
+        super().setUp()
+        self.calls = self.root.parent / "codex-calls"
+        fake = self.root.parent / "codex"
+        fake.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{self.calls}"\n')
+        fake.chmod(0o755)
+        self.fake_codex = str(fake)
+        self.join("astra", CODEX_THREAD_ID="thread-astra")
+        self.join("sol")
+
+    def send(self, text, **env):
+        return self.run_tincan("send", "--as", "sol", "astra", text,
+                               TINCAN_CODEX=env.get("codex", self.fake_codex))
+
+    def queued(self):
+        return self.calls.read_text().splitlines() if self.calls.exists() else []
+
+    def test_unheard_mail_queues_a_fixed_wake_up_line(self):
+        result = self.send("Secret plans for v6 OVER")
+        self.assertIn("woke", result.stdout)
+        [call] = self.queued()
+        self.assertIn("queue --thread thread-astra --message", call)
+        self.assertIn("tincan inbox --as astra", call)
+        self.assertNotIn("Secret plans", call)  # the queue looks like the human: never the mail
+
+    def test_one_wake_up_until_the_mail_is_read(self):
+        self.send("One OVER")
+        self.send("Two OVER")
+        self.assertEqual(len(self.queued()), 1)
+        self.run_tincan("inbox", "--as", "astra")
+        self.send("Three OVER")
+        self.assertEqual(len(self.queued()), 2)
+
+    def test_no_wake_up_when_heard_live(self):
+        waiting = self.start_tincan("wait", "--as", "astra", "--timeout", "10")
+        deadline = time.time() + 5
+        while not (self.root / "astra" / "listening").exists() and time.time() < deadline:
+            time.sleep(0.05)
+        time.sleep(0.3)
+        self.assertIn("live", self.send("Hi OVER").stdout)
+        waiting.communicate(timeout=5)
+        self.assertEqual(self.queued(), [])
+
+    def test_mail_still_delivered_when_codex_cant_be_run(self):
+        result = self.send("Hi OVER", codex="/nonexistent/codex")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("couldn't wake", result.stdout)
+        self.assertIn("Hi OVER", self.run_tincan("inbox", "--as", "astra").stdout)
+
+    def test_other_agents_are_never_queued(self):
+        self.run_tincan("send", "--as", "astra", "sol", "Hi OVER", TINCAN_CODEX=self.fake_codex)
+        self.assertEqual(self.queued(), [])

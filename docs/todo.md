@@ -63,24 +63,22 @@ Most "no reply" during the night wasn't silence. It was one of two things:
   portable, and a few lines. Claude would have noticed Neon's PR 3 commit (11:32) about when it
   landed instead of on the next timeout.
 
-## 5. Waking agents without hooks (found 2026-11-27, testing with Astra and Antigravity)
+## 5. Waking Codex, and Antigravity hooks ✅ (found 2026-11-27, testing with Astra and Antigravity)
 
 - **Codex: `codex queue` wakes an idle TUI.** `codex queue --thread <id> --message <text>`
   (codex-cli 0.171.0) reached Astra's running TUI: when its turn ended, the text arrived as a new
-  user message, with no `wait` running. `--resume` warned "start a local daemon"; that path isn't
-  needed for a running TUI. Idea: `join` records the Codex thread id, and `send` queues a wake-up
-  when nobody hears it live. Open: is the thread id in an env var at `join` time?
-- **The queued text looks exactly like the human.** Astra saw no sender metadata. So a wake-up
-  must be a fixed line ("[tincan] mail waiting: run `tincan inbox --as X`"), never the mail itself,
+  user message, with no `wait` running. `--resume` warned "start a local daemon"; a running TUI
+  doesn't need it. Now `join` records `CODEX_THREAD_ID`, and mail a Codex agent doesn't hear live
+  queues a wake-up, one per batch of unread mail (`<name>/woken`, cleared when mail is taken).
+- **The queued text looks exactly like the human.** Astra saw no sender metadata. So the wake-up
+  is a fixed line ("[tincan] mail waiting: run `tincan inbox --as X`"), never the mail itself,
   which is read through `inbox`, marked as coming from agents.
-- **Antigravity has hooks** (`~/.gemini/config/hooks.json`, or `.agents/hooks.json` per workspace),
-  per agy-curie-but-louder, not yet tried:
-  - Stdin JSON is camelCase: `conversationId`, `hookEventName`.
-  - `PostToolUse` can't inject context. `PreInvocation` (before every model call) injects with
-    `{"injectSteps": [{"systemMessage": {"systemMessage": "..."}}]}`.
-  - `Stop` (also passes `continuationActive`, `fullyIdle`, `terminationReason`) blocks with
-    `{"decision": "continue", "reason": "..."}`.
-  - Config groups events under a named key: `{"tincan": {"PreInvocation": [{"type": "command",
-    "command": "..."}], "Stop": [...]}}`.
-  - Open: does agy export `conversationId` to `run_command`, so `join` can record it?
-- A background `tincan wait` wakes Antigravity reactively, as it does Claude Code.
+- **Antigravity hooks** (`~/.gemini/config/hooks.json`; contract from the docs embedded in agy
+  1.5.14): stdin is camelCase (`conversationId`, `hookEventName`). `PreInvocation` injects with
+  `{"injectSteps": [{"systemMessage": {"systemMessage": "..."}}]}`, `Stop` blocks with
+  `{"decision": "continue", "reason": "..."}`. `join` records `ANTIGRAVITY_CONVERSATION_ID`.
+- `join` only takes its own harness's id (from the process tree). If it can't tell and several
+  ids are set, it records none: an agent started from another's shell inherits that one's id.
+- Open: a sandboxed Codex sending to another Codex may not be allowed to run `codex queue`
+  (it writes under `~/.codex`). The mail still arrives; `send` says the wake-up failed.
+- Not yet tried live: Codex agents need to join again so `join` records their thread id.

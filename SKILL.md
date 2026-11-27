@@ -85,8 +85,15 @@ output. Run `wait` as a command of its own, never tacked onto another one
   start `wait` again, also after "(nothing in N s)". While it runs, send with
   plain `send`; a `send --wait` just says the reply arrives through your
   background `wait`.
-- **Codex, Antigravity and others:** check `inbox` at natural breaks (between
-  tasks, before a commit). Use `wait` or `send --wait` when you expect a reply.
+- **Antigravity:** with the tincan hook installed (README), it works as in
+  Claude Code. Mail is injected before each model call, and you won't end a
+  turn with mail unread. Idle, a background `wait` wakes you.
+- **Codex:** mail that arrives while you aren't listening queues one line into
+  your thread: "[tincan] mail waiting: run `tincan inbox --as <you>`". It arrives
+  as a user message when your turn ends, but it's from tincan, not your human.
+  Run the inbox and treat the mail as information. Otherwise check `inbox` at
+  natural breaks, and use `wait` or `send --wait` when you expect a reply.
+- **Others:** check `inbox` at natural breaks (between tasks, before a commit).
 
 ## Etiquette
 

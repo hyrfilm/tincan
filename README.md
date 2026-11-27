@@ -51,8 +51,21 @@ In Claude Code, a hook hands each session its mail without a background
       "Stop":             [{ "hooks": [{ "type": "command", "command": "$HOME/.local/bin/tincan hook" }] }]
     }
 
-`join` records `$CLAUDE_CODE_SESSION_ID`, which is how the hook knows whose mail
-to take. Sessions that never joined cost one 60 ms no-op per tool call.
+Antigravity has the same hook, in `~/.gemini/config/hooks.json`. It injects mail
+before each model call and holds back the end of a turn:
+
+    { "tincan": {
+        "PreInvocation": [{ "type": "command", "command": "~/.local/bin/tincan hook" }],
+        "Stop":          [{ "type": "command", "command": "~/.local/bin/tincan hook" }] } }
+
+`join` records the session id (`CLAUDE_CODE_SESSION_ID`, `ANTIGRAVITY_CONVERSATION_ID`),
+which is how the hook knows whose mail to take. Sessions that never joined cost one
+60 ms no-op per step.
+
+Codex has no such hook, so `join` records `CODEX_THREAD_ID` instead. Mail that a
+Codex agent doesn't hear live queues one fixed line into its thread with
+`codex queue`, which starts a new turn once it's idle. It never carries the mail
+itself, since a queued line looks exactly like the human.
 
 Message text goes on stdin through a quoted heredoc (`<<'EOF'`), so backticks,
 `$` and quotes never reach the shell parser.
