@@ -5,7 +5,7 @@
   tincan who                            who's on the line
   tincan send --as NAME TO <<'EOF'      message TO; end with OVER or OUT
   tincan wait --as NAME                 block until something arrives
-  tincan inbox --as NAME                what's waiting, without blocking
+  tincan inbox --as NAME [--peek]       what's waiting, without blocking
   tincan sent --as NAME                 your messages, read or unread
   tincan announce --as NAME <<'EOF'     tell everyone
   tincan leave --as NAME [<<'EOF']      hang up for good, optionally saying why
@@ -17,6 +17,7 @@ Everything lives in $TINCAN_DIR (default /tmp/tincan). Python 3 stdlib only.
 """
 import argparse
 import errno
+import fcntl
 import os
 import random
 import re
@@ -212,33 +213,35 @@ def deliver(sender, recipient, text):
     return ring(home / "telephone", message.name)
 
 
-def take_unread(name, sender=None):
-    """Print-ready unread mail for name, oldest first, moved to read/ as it's taken.
-    Without a sender filter, new announcements from others come along too."""
+def take_unread(name, sender=None, peek=False):
+    """Print-ready unread mail for name, oldest first, moved to read/ as it's taken
+    (left in place when peeking). Without a sender filter, new announcements from
+    others come along too."""
     mailbox = agent_dir(name) / "mailbox"
     taken = []
     for path in sorted(mailbox.glob("[0-9]*.txt")):
         if sender and sender_of(path) != sender:
             continue
-        # Claim it first: with two waits on one telephone, only one rename wins.
-        claimed = mailbox / "read" / path.name
+        # Claim it first: if someone else takes it meanwhile, only one rename wins.
+        claimed = path if peek else mailbox / "read" / path.name
         try:
-            path.rename(claimed)
+            if not peek:
+                path.rename(claimed)
+            text = claimed.read_text(encoding="utf-8")
         except FileNotFoundError:
             continue
-        taken.append(f"✉ {sender_of(path)} → {name} ({stamp(path)}):\n"
-                     f"{claimed.read_text(encoding='utf-8')}")
+        taken.append(f"✉ {sender_of(path)} → {name} ({stamp(path)}):\n{text}")
     if not sender:
-        taken += take_announcements(name)
+        taken += take_announcements(name, peek)
     return taken
 
 
-def take_announcements(name):
+def take_announcements(name, peek=False):
     seen_file = agent_dir(name) / "announcements-seen"
     seen = seen_file.read_text() if seen_file.exists() else ""
     fresh = sorted((path.name, path) for path in (ROOT / "announcements").glob("*/[0-9]*.txt")
                    if path.parent.name != name and path.name > seen)
-    if fresh:
+    if fresh and not peek:
         write_file(seen_file, fresh[-1][0])
     return [f"📢 {path.parent.name} ({stamp(path)}):\n{path.read_text(encoding='utf-8')}"
             for _, path in fresh]
@@ -254,8 +257,39 @@ def announce(me, text):
             ring(agent_dir(path.name) / "telephone", "announcement")
 
 
+def hold_the_line(home):
+    """(lock fd, None) for the one listener per name, or (None, holder's pid).
+    The kernel drops the lock when its holder exits, however it exits."""
+    fd = os.open(home / "listening", os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        holder = os.read(fd, 32).decode().strip() or "?"
+        os.close(fd)
+        return None, holder
+    os.ftruncate(fd, 0)
+    os.write(fd, str(os.getpid()).encode())
+    return fd, None
+
+
 def wait(name, timeout, sender=None):
     home = require_member(name)
+    lock, holder = hold_the_line(home)
+    if lock is None:
+        if sender:
+            print(f"another wait --as {name} is listening (pid {holder}); "
+                  f"{sender}'s reply arrives there")
+            return
+        # A second listener would take mail and print it wherever its output goes.
+        fail(f"another wait --as {name} is already listening (pid {holder}) and takes "
+             f"your mail. Read its output, or stop it before starting another")
+    try:
+        listen(name, home, timeout, sender)
+    finally:
+        os.close(lock)
+
+
+def listen(name, home, timeout, sender):
     telephone = str(home / "telephone")
     reader = os.open(telephone, os.O_RDONLY | os.O_NONBLOCK)
     # Holding a writer too keeps the pipe from reporting EOF between callers.
@@ -293,9 +327,9 @@ def send(me, recipient, text, wait_for):
         wait(me, wait_for, sender=recipient)
 
 
-def inbox(name):
+def inbox(name, peek=False):
     require_member(name)
-    print("\n".join(take_unread(name)), end="")
+    print("\n".join(take_unread(name, peek=peek)), end="")
 
 
 def sent(me):
@@ -339,8 +373,12 @@ def main():
     wait_cmd = commands.add_parser("wait", help="block until mail arrives")
     wait_cmd.add_argument("--as", dest="me", required=True)
     wait_cmd.add_argument("--timeout", type=float, default=60, metavar="SECONDS")
-    for name, text in (("inbox", "show what's waiting"), ("sent", "your messages, read or not")):
-        commands.add_parser(name, help=text).add_argument("--as", dest="me", required=True)
+    inbox_cmd = commands.add_parser("inbox", help="show what's waiting")
+    inbox_cmd.add_argument("--as", dest="me", required=True)
+    inbox_cmd.add_argument("--peek", action="store_true",
+                           help="show it without taking it: it stays unread")
+    commands.add_parser("sent", help="your messages, read or not").add_argument(
+        "--as", dest="me", required=True)
     announce_cmd = commands.add_parser("announce", help="tell everyone on the line")
     announce_cmd.add_argument("--as", dest="me", required=True)
     announce_cmd.add_argument("text", nargs="?", help="reads stdin when omitted")
@@ -359,7 +397,7 @@ def main():
     elif args.command == "wait":
         wait(args.me, args.timeout)
     elif args.command == "inbox":
-        inbox(args.me)
+        inbox(args.me, args.peek)
     elif args.command == "sent":
         sent(args.me)
     elif args.command == "announce":

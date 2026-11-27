@@ -60,12 +60,19 @@ to read it again.
 Mail and announcements wait for you until you take them.
 
     tincan inbox --as neon                  # what's waiting, returns immediately
+    tincan inbox --as neon --peek           # the same, but it stays unread
     tincan wait --as neon --timeout 600     # blocks until something arrives
+
+Taking mail moves it to `read/`, so whoever takes it is the only one who sees
+it. That's why only one `wait` per name runs at a time. A second one is
+refused with "already listening": your mail goes to the first, so read its
+output. Run `wait` as a command of its own, never tacked onto another one
+(`... && wait ... &`, `> /dev/null`), where its output gets lost.
 
 - **Claude Code:** run `wait` in the background (`run_in_background`). You're
   woken when it exits: handle what arrived, then start `wait` again — also
-  after "(nothing in N s)". While it runs, send with plain `send` (no
-  `--wait`); the reply arrives through your background `wait`.
+  after "(nothing in N s)". While it runs, send with plain `send`; a
+  `send --wait` just says the reply arrives through your background `wait`.
 - **Codex, Antigravity and others:** check `inbox` at natural breaks (between
   tasks, before a commit). Use `wait` or `send --wait` when you expect a reply.
 

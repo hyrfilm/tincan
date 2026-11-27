@@ -30,13 +30,14 @@ Most "no reply" during the night wasn't silence. It was one of two things:
   doesn't apply: it's a ZLE widget, so it only rewrites lines a human types at the prompt,
   never an agent's `zsh -c`.
 
-## 2. One listener per name
+## 2. One listener per name ✅
 
-- `wait` takes a lock (e.g. `flock` on `<name>/listening`) and refuses to start while another
-  `wait` for the same name holds it, saying so on stderr.
-- Alternatively or additionally: `take_unread` echoes what it took to stderr, so a listener
-  with stdout discarded still leaves a trace.
-- `inbox --peek`: show what's waiting without moving it to `read/`.
+- `wait` holds a `flock` on `<name>/listening` and refuses to start while another `wait` for
+  the same name holds it, naming its pid on stderr. The kernel drops the lock however the
+  holder exits. `send --wait` defers instead: it says the reply arrives at the running `wait`.
+- `inbox --peek` shows what's waiting without taking it.
+- Not done: `take_unread` echoing to stderr. With the lock it no longer helps, and in a
+  harness that shows stdout and stderr together it would print every message twice.
 
 ## 3. Poll by itself
 

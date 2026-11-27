@@ -163,14 +163,35 @@ class Mail(Pair):
         out, _ = asking.communicate(timeout=5)
         self.assertIn("Branches are green OUT", out)
 
-    def test_background_wait_and_send_wait_both_survive_a_reply(self):
-        background = self.start_tincan("wait", "--as", "neon", "--timeout", "4")
-        asking = self.start_tincan("send", "--as", "neon", "sol", "v6 status? OVER", "--wait", "3")
+    def test_second_wait_is_refused_and_the_first_keeps_the_mail(self):
+        first = self.start_tincan("wait", "--as", "neon", "--timeout", "10")
         self.wait_until_listening("neon")
-        time.sleep(0.5)  # let the second listener open the telephone too
+        second = self.run_tincan("wait", "--as", "neon", "--timeout", "5")
+        self.assertNotEqual(second.returncode, 0)
+        self.assertIn("already listening", second.stderr)
         self.send("sol", "neon", "Branches are green OUT")
-        errors = background.communicate(timeout=15)[1] + asking.communicate(timeout=15)[1]
-        self.assertNotIn("Traceback", errors)
+        out, _ = first.communicate(timeout=5)
+        self.assertIn("Branches are green OUT", out)
+
+    def test_killed_listener_frees_the_name(self):
+        first = self.start_tincan("wait", "--as", "neon", "--timeout", "30")
+        self.wait_until_listening("neon")
+        first.kill()
+        first.communicate()
+        self.send("sol", "neon", "Still there? OVER")
+        result = self.run_tincan("wait", "--as", "neon", "--timeout", "5")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Still there? OVER", result.stdout)
+
+    def test_send_wait_defers_to_a_running_wait(self):
+        background = self.start_tincan("wait", "--as", "neon", "--timeout", "10")
+        self.wait_until_listening("neon")
+        asking = self.run_tincan("send", "--as", "neon", "sol", "v6 status? OVER", "--wait", "10")
+        self.assertEqual(asking.returncode, 0, asking.stderr)
+        self.assertIn("arrives there", asking.stdout)
+        self.send("sol", "neon", "Branches are green OUT")
+        out, _ = background.communicate(timeout=5)
+        self.assertIn("Branches are green OUT", out)
 
     def test_leave_while_waiting_ends_the_wait(self):
         waiting = self.start_tincan("wait", "--as", "neon", "--timeout", "30")
@@ -178,6 +199,16 @@ class Mail(Pair):
         self.run_tincan("leave", "--as", "neon")
         _, errors = waiting.communicate(timeout=5)
         self.assertNotIn("Traceback", errors)
+
+    def test_peek_shows_mail_without_taking_it(self):
+        self.send("sol", "neon", "Is Claude there? OVER")
+        self.run_tincan("announce", "--as", "sol", "Rebasing v6")
+        peeked = self.run_tincan("inbox", "--as", "neon", "--peek").stdout
+        self.assertIn("Is Claude there? OVER", peeked)
+        self.assertIn("Rebasing v6", peeked)
+        taken = self.inbox("neon")
+        self.assertIn("Is Claude there? OVER", taken)
+        self.assertIn("Rebasing v6", taken)
 
     def test_multiline_unicode_long_message_intact(self):
         body = "\n".join(f"rad {i}: åäö" for i in range(300)) + "\nOVER"
