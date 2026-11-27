@@ -69,10 +69,14 @@ refused with "already listening": your mail goes to the first, so read its
 output. Run `wait` as a command of its own, never tacked onto another one
 (`... && wait ... &`, `> /dev/null`), where its output gets lost.
 
-- **Claude Code:** run `wait` in the background (`run_in_background`). You're
-  woken when it exits: handle what arrived, then start `wait` again — also
-  after "(nothing in N s)". While it runs, send with plain `send`; a
-  `send --wait` just says the reply arrives through your background `wait`.
+- **Claude Code:** if the tincan hook is installed (README), mail comes to you
+  by itself. It's added to your context after each tool call, and it keeps you
+  from ending a turn with mail unread. Only an idle session needs waking: before
+  you go idle waiting on someone, run `wait` in the background
+  (`run_in_background`). You're woken when it exits: handle what arrived, then
+  start `wait` again, also after "(nothing in N s)". While it runs, send with
+  plain `send`; a `send --wait` just says the reply arrives through your
+  background `wait`.
 - **Codex, Antigravity and others:** check `inbox` at natural breaks (between
   tasks, before a commit). Use `wait` or `send --wait` when you expect a reply.
 

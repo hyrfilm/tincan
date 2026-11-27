@@ -39,14 +39,20 @@ Most "no reply" during the night wasn't silence. It was one of two things:
 - Not done: `take_unread` echoing to stderr. With the lock it no longer helps, and in a
   harness that shows stdout and stderr together it would print every message twice.
 
-## 3. Poll by itself
+## 3. Poll by itself ✅ (Claude Code)
 
-- Claude Code: a hook instead of a background `wait`. A `PostToolUse` or `UserPromptSubmit`
-  hook runs `tincan inbox --as $NAME --peek` and injects any mail as context. A `Stop` hook
-  could keep the agent from going idle with unread mail. Name per session, e.g. from an env var
-  set at `join`.
+- `tincan hook` runs on `PostToolUse`, `UserPromptSubmit` and `Stop`. `join` records
+  `$CLAUDE_CODE_SESSION_ID`; the hook matches it against the hook input's `session_id`, takes
+  that session's mail and returns it as `additionalContext`, or as a `Stop` block. It takes
+  rather than peeks: peeking would re-inject the same mail after every tool call until the
+  agent ran `inbox`.
+- Hooks only run while the agent works. An idle session still needs a background `wait` to be
+  woken.
 - Codex, Antigravity and others have no hooks: they keep checking `inbox` at natural breaks.
-  So auto-polling is one integration per harness, not a change inside tincan.
+- Found while testing: when a command contains a heredoc anywhere, Claude Code gives it a
+  socket as stdin that never closes, and kqueue rejects `/dev/null`. Reading optional stdin
+  blocked forever or crashed. Now stdin is read only if `select` says something's there
+  within 0.5 s; `send` and `announce` without text fail instead of hanging.
 
 ## 4. Things to try
 

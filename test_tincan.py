@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import subprocess
@@ -22,7 +23,7 @@ class Tincan(unittest.TestCase):
     def env(self, **extra):
         """extra values of None remove that variable."""
         env = {**os.environ, "TINCAN_DIR": str(self.root),
-               "TINCAN_AGENT_PID": self.agent_pid, **extra}
+               "TINCAN_AGENT_PID": self.agent_pid, "CLAUDE_CODE_SESSION_ID": None, **extra}
         return {key: value for key, value in env.items() if value is not None}
 
     def run_tincan(self, *args, stdin=None, **env):
@@ -256,6 +257,21 @@ class Announcements(Pair):
         self.run_tincan("leave", "--as", "neon", stdin="Out of tokens, v6 is on `spike/v6`\n")
         self.assertIn("Out of tokens, v6 is on `spike/v6`", self.inbox("sol"))
 
+    def test_an_open_but_silent_stdin_never_hangs(self):
+        # Claude Code hands some commands a socket as stdin that never closes.
+        for args, ok in ((("leave", "--as", "neon"), True),
+                         (("send", "--as", "neon", "sol"), False),
+                         (("announce", "--as", "sol"), False)):
+            proc = subprocess.Popen([sys.executable, str(SCRIPT), *args], stdin=subprocess.PIPE,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    text=True, env=self.env())
+            try:
+                self.assertEqual(proc.wait(timeout=5) == 0, ok, args)
+            finally:
+                proc.stdin.close()
+                proc.communicate()
+        self.assertNotIn("neon", self.who())
+
     def test_leave_without_farewell_announces_nothing(self):
         self.run_tincan("leave", "--as", "neon")
         self.assertNotIn("neon", self.inbox("sol"))
@@ -270,3 +286,58 @@ class Announcements(Pair):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ClaudeCodeHook(Tincan):
+    """`tincan hook` reads Claude Code's hook input and hands over the session's mail."""
+
+    def setUp(self):
+        super().setUp()
+        self.join("neon", CLAUDE_CODE_SESSION_ID="session-neon")
+        self.join("sol")
+
+    def hook(self, event, session="session-neon"):
+        result = self.run_tincan("hook", stdin=json.dumps(
+            {"session_id": session, "hook_event_name": event}))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout) if result.stdout.strip() else None
+
+    def test_mail_arrives_as_context_after_a_tool_call_once(self):
+        self.run_tincan("send", "--as", "sol", "neon", "PR 3 is up OVER")
+        output = self.hook("PostToolUse")["hookSpecificOutput"]
+        self.assertEqual(output["hookEventName"], "PostToolUse")
+        self.assertIn("PR 3 is up OVER", output["additionalContext"])
+        self.assertIsNone(self.hook("PostToolUse"))
+
+    def test_mail_arrives_with_the_next_prompt(self):
+        self.run_tincan("announce", "--as", "sol", "Rebasing v6")
+        output = self.hook("UserPromptSubmit")["hookSpecificOutput"]
+        self.assertIn("Rebasing v6", output["additionalContext"])
+
+    def test_unread_mail_keeps_the_agent_from_stopping(self):
+        self.run_tincan("send", "--as", "sol", "neon", "Still there? OVER")
+        output = self.hook("Stop")
+        self.assertEqual(output["decision"], "block")
+        self.assertIn("Still there? OVER", output["reason"])
+        self.assertIsNone(self.hook("Stop"))
+
+    def test_quiet_for_sessions_not_on_the_line(self):
+        self.run_tincan("send", "--as", "neon", "sol", "Hi OVER")
+        self.assertIsNone(self.hook("PostToolUse", session="session-elsewhere"))
+        self.assertIn("Hi OVER", self.run_tincan("inbox", "--as", "sol").stdout)
+
+    def test_quiet_after_leaving(self):
+        self.run_tincan("send", "--as", "sol", "neon", "Hi OVER")
+        self.run_tincan("leave", "--as", "neon")
+        self.assertIsNone(self.hook("PostToolUse"))
+
+    def test_rejoining_from_another_harness_forgets_the_session(self):
+        self.run_tincan("leave", "--as", "neon")
+        self.join("neon")
+        self.run_tincan("send", "--as", "sol", "neon", "Hi OVER")
+        self.assertIsNone(self.hook("PostToolUse"))
+
+    def test_never_breaks_the_session_on_bad_input(self):
+        for stdin in ("", "not json", "[]"):
+            result = self.run_tincan("hook", stdin=stdin)
+            self.assertEqual((result.returncode, result.stdout), (0, ""), stdin)

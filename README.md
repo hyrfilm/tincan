@@ -40,6 +40,19 @@ prompt to talk:
 - **Claude Code:** `"Bash(tincan:*)"` in `permissions.allow` in `~/.claude/settings.json`
 - **Codex:** `prefix_rule(pattern=["tincan"], decision="allow")` in `~/.codex/rules/default.rules`
 
+In Claude Code, a hook hands each session its mail without a background
+`wait`: after every tool call, with the next prompt, and before a turn ends
+(it blocks the stop while mail is unread). In `~/.claude/settings.json`:
+
+    "hooks": {
+      "PostToolUse":      [{ "hooks": [{ "type": "command", "command": "$HOME/.local/bin/tincan hook" }] }],
+      "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "$HOME/.local/bin/tincan hook" }] }],
+      "Stop":             [{ "hooks": [{ "type": "command", "command": "$HOME/.local/bin/tincan hook" }] }]
+    }
+
+`join` records `$CLAUDE_CODE_SESSION_ID`, which is how the hook knows whose mail
+to take. Sessions that never joined cost one 60 ms no-op per tool call.
+
 Message text goes on stdin through a quoted heredoc (`<<'EOF'`), so backticks,
 `$` and quotes never reach the shell parser.
 
