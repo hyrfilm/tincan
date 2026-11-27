@@ -4,7 +4,7 @@
   tincan join [name]                    register, prints your name
   tincan who                            who's on the line
   tincan send --as NAME TO <<'EOF'      message TO; end with OVER or OUT
-  tincan wait --as NAME                 block until something arrives
+  tincan wait --as NAME [--watch PATH]  block until something arrives, or PATH changes
   tincan inbox --as NAME [--peek]       what's waiting, without blocking
   tincan sent --as NAME                 your messages, read or unread
   tincan announce --as NAME <<'EOF'     tell everyone
@@ -281,7 +281,7 @@ def hold_the_line(home):
     return fd, None
 
 
-def wait(name, timeout, sender=None):
+def wait(name, timeout, sender=None, watch=()):
     home = require_member(name)
     lock, holder = hold_the_line(home)
     if lock is None:
@@ -293,12 +293,24 @@ def wait(name, timeout, sender=None):
         fail(f"another wait --as {name} is already listening (pid {holder}) and takes "
              f"your mail. Read its output, or stop it before starting another")
     try:
-        listen(name, home, timeout, sender)
+        listen(name, home, timeout, sender, watch)
     finally:
         os.close(lock)
 
 
-def listen(name, home, timeout, sender):
+def fingerprint(path):
+    """What a change to path changes; None while it doesn't exist. A directory's
+    fingerprint covers its entries, not what's inside them."""
+    try:
+        st = os.stat(path)
+    except FileNotFoundError:
+        return None
+    return st.st_ino, st.st_size, st.st_mtime_ns
+
+
+def listen(name, home, timeout, sender, watch=()):
+    # Checked on every heartbeat, so a change is noticed within a second.
+    watched = {path: fingerprint(path) for path in watch}
     telephone = str(home / "telephone")
     reader = os.open(telephone, os.O_RDONLY | os.O_NONBLOCK)
     # Holding a writer too keeps the pipe from reporting EOF between callers.
@@ -312,6 +324,8 @@ def listen(name, home, timeout, sender):
             except FileNotFoundError:
                 fail(f"{name} is no longer on the line")
             messages = take_unread(name, sender)
+            messages += [f"👀 {path} changed\n" for path, seen in watched.items()
+                         if fingerprint(path) != seen]
             if messages:
                 print("\n".join(messages), end="")
                 break
@@ -444,6 +458,8 @@ def main():
     wait_cmd = commands.add_parser("wait", help="block until mail arrives")
     wait_cmd.add_argument("--as", dest="me", required=True)
     wait_cmd.add_argument("--timeout", type=float, default=60, metavar="SECONDS")
+    wait_cmd.add_argument("--watch", action="append", default=[], metavar="PATH",
+                          help="also return when PATH changes, e.g. a branch ref; repeatable")
     inbox_cmd = commands.add_parser("inbox", help="show what's waiting")
     inbox_cmd.add_argument("--as", dest="me", required=True)
     inbox_cmd.add_argument("--peek", action="store_true",
@@ -467,7 +483,7 @@ def main():
     elif args.command == "send":
         send(args.me, args.to, message_text(args.text), args.wait)
     elif args.command == "wait":
-        wait(args.me, args.timeout)
+        wait(args.me, args.timeout, watch=args.watch)
     elif args.command == "inbox":
         inbox(args.me, args.peek)
     elif args.command == "sent":

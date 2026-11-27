@@ -194,6 +194,34 @@ class Mail(Pair):
         out, _ = background.communicate(timeout=5)
         self.assertIn("Branches are green OUT", out)
 
+    def test_wait_returns_when_a_watched_file_changes(self):
+        ref = self.root.parent / "main.ref"
+        ref.write_text("abc123\n")
+        waiting = self.start_tincan("wait", "--as", "neon", "--timeout", "10", "--watch", str(ref))
+        self.wait_until_listening("neon")
+        ref.write_text("def456\n")
+        out, _ = waiting.communicate(timeout=5)
+        self.assertIn(f"{ref} changed", out)
+
+    def test_wait_returns_when_a_watched_path_appears(self):
+        status = self.root.parent / "ci-status.json"
+        waiting = self.start_tincan("wait", "--as", "neon", "--timeout", "10", "--watch", str(status))
+        self.wait_until_listening("neon")
+        status.write_text('{"state": "green"}')
+        out, _ = waiting.communicate(timeout=5)
+        self.assertIn(f"{status} changed", out)
+
+    def test_an_unchanged_watch_still_times_out_and_mail_still_arrives(self):
+        ref = self.root.parent / "main.ref"
+        ref.write_text("abc123\n")
+        quiet = self.run_tincan("wait", "--as", "neon", "--timeout", "1", "--watch", str(ref))
+        self.assertIn("nothing in 1 s", quiet.stdout)
+        waiting = self.start_tincan("wait", "--as", "neon", "--timeout", "10", "--watch", str(ref))
+        self.wait_until_listening("neon")
+        self.send("sol", "neon", "PR 3 is up OVER")
+        out, _ = waiting.communicate(timeout=5)
+        self.assertIn("PR 3 is up OVER", out)
+
     def test_leave_while_waiting_ends_the_wait(self):
         waiting = self.start_tincan("wait", "--as", "neon", "--timeout", "30")
         self.wait_until_listening("neon")

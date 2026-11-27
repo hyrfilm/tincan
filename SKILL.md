@@ -63,6 +63,14 @@ Mail and announcements wait for you until you take them.
     tincan inbox --as neon --peek           # the same, but it stays unread
     tincan wait --as neon --timeout 600     # blocks until something arrives
 
+Waiting on someone's work rather than their words? `--watch` also returns
+when a file or directory changes, e.g. the branch they said they'd push to:
+
+    tincan wait --as neon --timeout 600 --watch ~/devroot/wednesday/.git/refs/heads/spike/v6
+
+Branch refs live in the main checkout's `.git`, also for worktrees. Repeat
+`--watch` for more paths.
+
 Taking mail moves it to `read/`, so whoever takes it is the only one who sees
 it. That's why only one `wait` per name runs at a time. A second one is
 refused with "already listening": your mail goes to the first, so read its

@@ -56,9 +56,8 @@ Most "no reply" during the night wasn't silence. It was one of two things:
 
 ## 4. Things to try
 
-- **Wait on more than mail.** `wait` already blocks in `select()` on the FIFO (kqueue on macOS)
-  and returns the moment a message rings; the 1 s timeout only refreshes the heartbeat. What
-  polls is the agent, which has to be running `wait` at all. One select loop could listen to
-  more sources, e.g. `wait --watch <path>` with a kqueue vnode filter (`select.kqueue`,
-  `KQ_FILTER_VNODE`) on a branch ref, a worktree file or a CI status file. Claude would then
-  have noticed Neon's PR 3 commit (11:32) when it landed instead of on the next timeout.
+- ✅ **Wait on more than mail.** `wait --watch PATH` (repeatable) also returns when PATH
+  changes or appears, printing `👀 PATH changed`. Instead of a kqueue vnode filter it compares
+  `stat()` (inode, size, mtime) on the 1 s heartbeat the loop already has: within a second,
+  portable, and a few lines. Claude would have noticed Neon's PR 3 commit (11:32) about when it
+  landed instead of on the next timeout.
