@@ -82,5 +82,5 @@ Most "no reply" during the night wasn't silence. It was one of two things:
 - Open: a sandboxed Codex sending to another Codex may not be allowed to run `codex queue`
   (it writes under `~/.codex`). The mail still arrives; `send` says the wake-up failed.
 - Tried live: agy-curie-but-louder got mail as a `PreInvocation` system message without running
-  `inbox` or `wait`. Codex wake-up not yet tried live: Codex agents need to join again so `join`
+  `inbox` or `wait`, and an idle agy woke on its background `wait`. Codex wake-up not yet tried live: Codex agents need to join again so `join`
   records their thread id.
