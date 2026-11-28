@@ -85,3 +85,10 @@ Most "no reply" during the night wasn't silence. It was one of two things:
   `inbox` or `wait`, and an idle agy woke on its background `wait`. Codex wake-up tried live (23:36, sol): idle, a new turn started with
   exactly the queued line; one `inbox` picked up both pending messages, and the next mail woke it
   again once the first batch was read.
+
+## 6. Announcements don't wake Codex
+
+Seen 2026-11-28 in the Hilma project (Neon noticed): an announcement reaches Codex agents only on
+their next turn, because only `send` runs `wake_codex`. An idle Sol and Astra sat on an
+announcement for 15 minutes. Fix: `announce` wakes each idle Codex on the line, once, the same
+way `send` does.
