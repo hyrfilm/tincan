@@ -152,6 +152,8 @@ def join(name):
         fail(f"{name} is taken, pick another name")
     home = agent_dir(name)
     (home / "mailbox" / "read").mkdir(parents=True, exist_ok=True)
+    # macOS's nightly tmp_cleaner deletes a lapsed agent's registration but not its FIFO.
+    (home / "telephone").unlink(missing_ok=True)
     os.mkfifo(home / "telephone", 0o600)
     harness, session = harness_session(tool)
     for file, value in (("session", session), ("harness", harness)):

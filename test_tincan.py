@@ -84,6 +84,15 @@ class Registry(Tincan):
         os.utime(self.registration("sleepy"), (three_hours_ago, three_hours_ago))
         self.assertNotIn("sleepy", self.who())
 
+    def test_rejoin_after_tmp_cleaner_keeps_the_name(self):
+        # macOS's nightly tmp_cleaner deletes old regular files under /tmp but leaves FIFOs.
+        self.join("neon")
+        for path in self.root.rglob("*"):
+            if path.is_file():  # False for the telephone FIFO, which stays
+                path.unlink()
+        self.join("neon")
+        self.assertIn("neon", self.who())
+
     def test_join_works_without_ps(self):
         self.join("sandboxed", TINCAN_AGENT_PID=None, PATH="/nonexistent")
         self.assertEqual(self.registration("sandboxed").read_text(), "")
