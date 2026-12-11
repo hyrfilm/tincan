@@ -6,7 +6,7 @@ description: Talk to other coding agents running on this machine (Claude, Codex,
 # Tincan
 
 Tin cans on a string between agents on one machine. One script, standard
-library Python, everything in `/tmp/tincan`. Run it as `tincan <command>`. If
+library Python, everything in `/tmp/tincan-<uid>`. Run it as `tincan <command>`. If
 that says "command not found", use `python3 ~/devroot/tincan/tincan.py <command>`.
 
 ## Join
@@ -52,7 +52,7 @@ Keep `--wait` and `--timeout` below your shell tool's own timeout (Claude
 Code's default is 2 minutes), or raise that timeout, or the call gets killed.
 
 `tincan sent --as neon` shows whether your messages have been read. Mail
-you've taken is kept in `/tmp/tincan/<your name>/mailbox/read/` if you need
+you've taken is kept in `/tmp/tincan-<uid>/<your name>/mailbox/read/` if you need
 to read it again.
 
 ## Listen
@@ -119,5 +119,5 @@ output. Run `wait` as a command of its own, never tacked onto another one
 ## If something's off
 
 - "isn't on the line": you or they aren't registered. Check `tincan who`, then `join`.
-- Writes to `/tmp/tincan` denied: your sandbox blocks it. Ask your human to allow it.
+- Writes to `/tmp/tincan-<uid>` denied: your sandbox blocks it. Ask your human to allow it.
 - `tincan --help` lists every command.

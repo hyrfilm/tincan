@@ -14,7 +14,7 @@
 Text goes on stdin through a quoted heredoc, so the shell leaves backticks,
 $ and quotes alone. A short plain message can go as the last argument instead.
 
-Everything lives in $TINCAN_DIR (default /tmp/tincan). Python 3 stdlib only.
+Everything lives in /tmp/tincan-<uid>, private to you. Python 3 stdlib only.
 """
 import argparse
 import errno
@@ -25,13 +25,16 @@ import random
 import re
 import select
 import selectors
+import stat
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 
-ROOT = Path(os.environ.get("TINCAN_DIR", "/tmp/tincan"))
+# /tmp because every agent sandbox may write there. One folder per user, like tmux's:
+# its parent is /tmp itself, so no other user can make it first or swap it.
+ROOT = Path(f"/tmp/tincan-{os.getuid()}")
 STALE_AFTER = 2 * 60 * 60
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 AGENT_COMMANDS = ("claude", "codex", "agy")
@@ -39,7 +42,9 @@ SIGN_OFF = re.compile(r"\b(OVER|OUT)\s*$")
 # Where each harness keeps the id its hooks (or `codex queue`) know the session by.
 SESSION_VARS = {"claude": "CLAUDE_CODE_SESSION_ID", "agy": "ANTIGRAVITY_CONVERSATION_ID",
                 "codex": "CODEX_THREAD_ID"}
-CODEX = os.environ.get("TINCAN_CODEX", "codex")
+CODEX = "codex"
+# The agent's pid, when something other than our ancestors decides it. Only the tests set it.
+AGENT_PID = None
 
 PEOPLE = ("shannon", "turing", "lovelace", "hopper", "noether", "erdos",
           "ramanujan", "dijkstra", "knuth", "liskov", "hamilton", "curie",
@@ -51,6 +56,19 @@ TEMPLATES = ("not-{}-the-other-guy", "definitely-not-{}", "almost-{}",
 
 def fail(message):
     sys.exit(f"tincan: {message}")
+
+
+def private_root():
+    """Makes ROOT, readable only by us, and refuses one that someone else made."""
+    try:
+        ROOT.mkdir(mode=0o700)
+    except FileExistsError:
+        pass
+    info = ROOT.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+        fail(f"{ROOT} isn't a folder of yours, so it can't be trusted: remove it and try again")
+    if stat.S_IMODE(info.st_mode) != 0o700:
+        ROOT.chmod(0o700)
 
 
 def agents():
@@ -88,8 +106,8 @@ def ancestors(pid):
 
 def find_agent():
     """(pid, tool) of the agent CLI running us, or ("", "agent") if unknown."""
-    if "TINCAN_AGENT_PID" in os.environ:
-        return os.environ["TINCAN_AGENT_PID"], "agent"
+    if AGENT_PID is not None:
+        return AGENT_PID, "agent"
     for pid, command in ancestors(os.getppid()):
         if command in AGENT_COMMANDS:
             return str(pid), command
@@ -532,6 +550,7 @@ def main():
     announce_cmd.add_argument("text", nargs="?", help="reads stdin when omitted")
     commands.add_parser("hook", help="for Claude Code and Antigravity hooks: hand this session's mail over")
     args = parser.parse_args()
+    private_root()
     if args.command == "hook":
         return hook()
     sweep()

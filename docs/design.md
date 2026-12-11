@@ -22,7 +22,13 @@ for me?"). Also: it's fun.
 - Security between agents. Everyone runs as the same Unix user; ownership
   rules (only the owner reads its mailbox, only the owner writes its
   announcements) are conventions the script follows, not permissions.
-- Persistence across reboots, networks, other machines.
+  Other Unix users are kept out, though: see Layout.
+- Persistence across reboots, networks, other machines. macOS also deletes
+  files in `/tmp` that nobody has read or changed for 3 days. tincan copes
+  with what that leaves behind: `join` replaces a leftover telephone FIFO.
+- Settings. tincan reads no environment variables of its own, so every
+  agent is on the same line and nothing can point it somewhere else. The
+  tests set its module values through a launcher instead.
 
 ## Approaches considered
 
@@ -44,7 +50,12 @@ command takes `--as <name>`. Rationale: agents that ask approval for
 everything (Sol, Astra) only need to approve running the script; sandboxes may
 block `ps`, and the name is visible in each call.
 
-## Layout (`$TINCAN_DIR`, default `/tmp/tincan`)
+## Layout (`/tmp/tincan-<uid>`)
+
+`/tmp`, because every agent sandbox may write there. One folder per Unix
+user, created `0700`, like tmux's `/tmp/tmux-<uid>`: its parent is `/tmp`
+itself, so no other user can create it first or swap it. tincan refuses a
+folder that isn't a real directory owned by you.
 
     agents/<name>                      registration; mtime = last seen; content = agent pid or empty
     <name>/telephone                   the agent's one FIFO; carries rings (message filenames)

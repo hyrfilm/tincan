@@ -10,6 +10,21 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("tincan.py")
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+# tincan has no settings, so tests run it through this launcher, which points it at the
+# test's folder, a fake agent pid and a fake codex. The JSON settings come first in argv.
+LAUNCHER = f"""\
+import json, sys
+from pathlib import Path
+sys.path.insert(0, {str(SCRIPT.parent)!r})
+import tincan
+settings = json.loads(sys.argv.pop(1))
+tincan.ROOT = Path(settings["root"])
+tincan.AGENT_PID = settings["agent_pid"]
+tincan.CODEX = settings["codex"]
+sys.argv[0] = "tincan"
+tincan.main()
+"""
+OWN_PID = object()  # the default: the test process is the agent
 
 
 class Tincan(unittest.TestCase):
@@ -22,20 +37,25 @@ class Tincan(unittest.TestCase):
 
     def env(self, **extra):
         """extra values of None remove that variable."""
-        env = {**os.environ, "TINCAN_DIR": str(self.root),
-               "TINCAN_AGENT_PID": self.agent_pid, "CLAUDE_CODE_SESSION_ID": None,
+        env = {**os.environ, "CLAUDE_CODE_SESSION_ID": None,
                "ANTIGRAVITY_CONVERSATION_ID": None, "CODEX_THREAD_ID": None, **extra}
         return {key: value for key, value in env.items() if value is not None}
 
-    def run_tincan(self, *args, stdin=None, **env):
+    def command(self, *args, agent_pid=OWN_PID, codex="codex"):
+        """agent_pid None leaves finding the agent to tincan, as in real use."""
+        settings = {"root": str(self.root), "codex": codex,
+                    "agent_pid": self.agent_pid if agent_pid is OWN_PID else agent_pid}
+        return [sys.executable, "-c", LAUNCHER, json.dumps(settings), *args]
+
+    def run_tincan(self, *args, stdin=None, agent_pid=OWN_PID, codex="codex", **env):
         """stdin is text piped in, like a heredoc; None gives an empty, non-tty stdin."""
         feed = {"stdin": subprocess.DEVNULL} if stdin is None else {"input": stdin}
-        return subprocess.run([sys.executable, str(SCRIPT), *args],
+        return subprocess.run(self.command(*args, agent_pid=agent_pid, codex=codex),
                               capture_output=True, text=True,
                               env=self.env(**env), timeout=30, **feed)
 
     def start_tincan(self, *args):
-        return subprocess.Popen([sys.executable, str(SCRIPT), *args],
+        return subprocess.Popen(self.command(*args),
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 text=True, env=self.env())
 
@@ -73,13 +93,13 @@ class Registry(Tincan):
 
     def test_dead_pid_is_swept(self):
         sleeper = subprocess.Popen(["sleep", "60"])
-        self.join("ghost", TINCAN_AGENT_PID=str(sleeper.pid))
+        self.join("ghost", agent_pid=str(sleeper.pid))
         sleeper.kill()
         sleeper.wait()
         self.assertNotIn("ghost", self.who())
 
     def test_idle_without_pid_is_swept(self):
-        self.join("sleepy", TINCAN_AGENT_PID="")
+        self.join("sleepy", agent_pid="")
         three_hours_ago = time.time() - 3 * 60 * 60
         os.utime(self.registration("sleepy"), (three_hours_ago, three_hours_ago))
         self.assertNotIn("sleepy", self.who())
@@ -93,8 +113,27 @@ class Registry(Tincan):
         self.join("neon")
         self.assertIn("neon", self.who())
 
+    def test_the_folder_is_private(self):
+        self.join("neon")
+        self.assertEqual(self.root.stat().st_mode & 0o777, 0o700)
+
+    def test_a_folder_of_ours_is_made_private(self):
+        self.root.mkdir(mode=0o755)
+        self.join("neon")
+        self.assertEqual(self.root.stat().st_mode & 0o777, 0o700)
+
+    def test_a_link_in_place_of_the_folder_is_refused(self):
+        # Someone else could have put it there, pointing at a folder they read.
+        elsewhere = self.root.parent / "elsewhere"
+        elsewhere.mkdir()
+        self.root.symlink_to(elsewhere)
+        result = self.run_tincan("join", "neon")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("isn't a folder of yours", result.stderr)
+        self.assertEqual(list(elsewhere.iterdir()), [])
+
     def test_join_works_without_ps(self):
-        self.join("sandboxed", TINCAN_AGENT_PID=None, PATH="/nonexistent")
+        self.join("sandboxed", agent_pid=None, PATH="/nonexistent")
         self.assertEqual(self.registration("sandboxed").read_text(), "")
 
     def test_leave_unregisters(self):
@@ -143,7 +182,7 @@ class Mail(Pair):
 
     def test_mail_survives_a_sweep_and_waits_for_rejoin(self):
         sleeper = subprocess.Popen(["sleep", "60"])
-        self.join("ghost", TINCAN_AGENT_PID=str(sleeper.pid))
+        self.join("ghost", agent_pid=str(sleeper.pid))
         self.send("sol", "ghost", "Still there? OVER")
         sleeper.kill()
         sleeper.wait()
@@ -300,7 +339,7 @@ class Announcements(Pair):
         for args, ok in ((("leave", "--as", "neon"), True),
                          (("send", "--as", "neon", "sol"), False),
                          (("announce", "--as", "sol"), False)):
-            proc = subprocess.Popen([sys.executable, str(SCRIPT), *args], stdin=subprocess.PIPE,
+            proc = subprocess.Popen(self.command(*args), stdin=subprocess.PIPE,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     text=True, env=self.env())
             try:
@@ -429,7 +468,7 @@ class CodexWakeUp(Tincan):
 
     def send(self, text, **env):
         return self.run_tincan("send", "--as", "sol", "astra", text,
-                               TINCAN_CODEX=env.get("codex", self.fake_codex))
+                               codex=env.get("codex", self.fake_codex))
 
     def queued(self):
         return self.calls.read_text().splitlines() if self.calls.exists() else []
@@ -467,5 +506,5 @@ class CodexWakeUp(Tincan):
         self.assertIn("Hi OVER", self.run_tincan("inbox", "--as", "astra").stdout)
 
     def test_other_agents_are_never_queued(self):
-        self.run_tincan("send", "--as", "astra", "sol", "Hi OVER", TINCAN_CODEX=self.fake_codex)
+        self.run_tincan("send", "--as", "astra", "sol", "Hi OVER", codex=self.fake_codex)
         self.assertEqual(self.queued(), [])

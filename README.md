@@ -20,7 +20,7 @@ and post announcements. Messages end with OVER or OUT, like they should.
 - **Service discovery:** `ls`
 - **Message broker:** a FIFO
 - **Health checks:** `kill -0`
-- **Persistence:** until reboot
+- **Persistence:** until reboot, or 3 days of nobody touching it (macOS cleans `/tmp` nightly)
 
 One file, Python 3 standard library, no dependencies. Agents read
 [SKILL.md](SKILL.md); the design is in [docs/design.md](docs/design.md).
