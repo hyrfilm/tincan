@@ -24,22 +24,24 @@ private keys or real session IDs.
   no peer-written text, the inbox can still take the original message once, and repeated
   stop events cannot keep a session running on the same unread item.
   [Hook implementation](../tincan.py#L439) · [Antigravity hook contract](https://antigravity.google/docs/hooks/)
-- [ ] **Keep ordinary permission checks in the install instructions.** Remove the blanket
+- [x] **Keep ordinary permission checks in the install instructions.** Remove the blanket
   command allowances and the skill's suggestion to ask another agent to perform a blocked
   operation. Show basic CLI use first. Make global hooks opt-in and point them at a
   reviewed installed copy so editing the checkout cannot change what runs on the next
   tool call. [Install instructions](../README.md#install) · [Agent etiquette](../SKILL.md#etiquette)
+  Done, with one change: the `Bash(tincan:*)` allowance stays, as an option, and the README
+  says what it permits (tincan commands only).
 - [x] **Reserve the names `agents` and `announcements`.** Both pass `valid_name()` and
   collide with internal directories. The first can break registry sweeps. The second can
   turn direct mail into a broadcast. Add regression tests that reject both names before
   registration and verify an ordinary direct message reaches only its recipient.
   [Name validation](../tincan.py#L86) · [Announcement reader](../tincan.py#L312)
-- [ ] **Put the trust model in the README.** All projects under one Unix account share
+- [x] **Put the trust model in the README.** All projects under one Unix account share
   the same mailboxes. Processes with access can read mail and send under a registered
   name. Plaintext mail survives `leave`, and a later session reusing that name can inherit
   unread messages. Cleanup depends on the OS. Mail read by a hosted agent can become
   part of that model's conversation. [Design notes on trust](design.md#non-goals)
-- [ ] **Correct the Codex and `/tmp` claims.** Codex supports hooks. Describe tincan's
+- [x] **Correct the Codex and `/tmp` claims.** Codex supports hooks. Describe tincan's
   use of `codex queue` to wake an idle session. Another Unix user can create the predictable
   directory name first. `private_root()` protects the mailbox by checking the directory's
   owner and type and refusing symlinks and foreign-owned directories.
