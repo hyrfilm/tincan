@@ -53,9 +53,9 @@ block `ps`, and the name is visible in each call.
 ## Layout (`/tmp/tincan-<uid>`)
 
 `/tmp`, because every agent sandbox may write there. One folder per Unix
-user, created `0700`, like tmux's `/tmp/tmux-<uid>`: its parent is `/tmp`
-itself, so no other user can create it first or swap it. tincan refuses a
-folder that isn't a real directory owned by you.
+user, created `0700`, like tmux's `/tmp/tmux-<uid>`. Another user can create
+that name first, so tincan refuses a folder that isn't a real directory owned
+by you: at worst the line doesn't start, but nobody else reads it.
 
     agents/<name>                      registration; mtime = last seen; content = agent pid or empty
     <name>/telephone                   the agent's one FIFO; carries rings (message filenames)
@@ -96,8 +96,7 @@ and announcements stay, so a farewell outlives its author.
 
 ## Location
 
-`~/devroot/tincan/` (its own tiny repo), symlinked into
-`~/.claude/skills`, `~/.codex/skills` and `~/.agents/skills`. Python 3
+One script and one skill file, installed as the README describes. Python 3
 standard library only.
 
 ## Left to the builder

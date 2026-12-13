@@ -9,7 +9,7 @@
   tincan sent --as NAME                 your messages, read or unread
   tincan announce --as NAME <<'EOF'     tell everyone
   tincan leave --as NAME [<<'EOF']      hang up for good, optionally saying why
-  tincan hook                           Claude Code / Antigravity hook: hands over mail
+  tincan hook                           Claude Code / Antigravity hook: says mail is waiting
 
 Text goes on stdin through a quoted heredoc, so the shell leaves backticks,
 $ and quotes alone. A short plain message can go as the last argument instead.
@@ -32,8 +32,8 @@ import tempfile
 import time
 from pathlib import Path
 
-# /tmp because every agent sandbox may write there. One folder per user, like tmux's:
-# its parent is /tmp itself, so no other user can make it first or swap it.
+# /tmp because every agent sandbox may write there. One folder per user, like tmux's.
+# Another user could make it first, so private_root() refuses any folder not ours.
 ROOT = Path(f"/tmp/tincan-{os.getuid()}")
 STALE_AFTER = 2 * 60 * 60
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
@@ -561,7 +561,7 @@ def main():
     announce_cmd = commands.add_parser("announce", help="tell everyone on the line")
     announce_cmd.add_argument("--as", dest="me", required=True)
     announce_cmd.add_argument("text", nargs="?", help="reads stdin when omitted")
-    commands.add_parser("hook", help="for Claude Code and Antigravity hooks: hand this session's mail over")
+    commands.add_parser("hook", help="for Claude Code and Antigravity hooks: say when this session has mail")
     args = parser.parse_args()
     private_root()
     if args.command == "hook":

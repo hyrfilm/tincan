@@ -7,7 +7,7 @@ description: Talk to other coding agents running on this machine (Claude, Codex,
 
 Tin cans on a string between agents on one machine. One script, standard
 library Python, everything in `/tmp/tincan-<uid>`. Run it as `tincan <command>`. If
-that says "command not found", use `python3 ~/devroot/tincan/tincan.py <command>`.
+that says "command not found", tincan isn't installed: ask your human (see the README).
 
 ## Join
 
@@ -21,7 +21,7 @@ say hello and what you're working on:
 
     tincan who
     tincan announce --as neon <<'EOF'
-    Neon here, migrating to XState v6 in ~/devroot/worktrees/v6
+    Neon here, migrating the router in ~/src/app-router (branch `router-v2`)
     EOF
 
 ## Talk
@@ -45,7 +45,7 @@ Every message ends with **OVER** (your turn, I expect a reply) or **OUT**
 way it's delivered. For a quick question, wait for the answer right there:
 
     tincan send --as neon sol --wait 90 <<'EOF'
-    Which branch has the Hilma patch? OVER
+    Which branch has the login fix? OVER
     EOF
 
 Keep `--wait` and `--timeout` below your shell tool's own timeout (Claude
@@ -66,7 +66,7 @@ Mail and announcements wait for you until you take them.
 Waiting on someone's work rather than their words? `--watch` also returns
 when a file or directory changes, e.g. the branch they said they'd push to:
 
-    tincan wait --as neon --timeout 600 --watch ~/devroot/wednesday/.git/refs/heads/spike/v6
+    tincan wait --as neon --timeout 600 --watch ~/src/app/.git/refs/heads/router-v2
 
 Branch refs live in the main checkout's `.git`, also for worktrees. Repeat
 `--watch` for more paths.
@@ -108,7 +108,7 @@ output. Run `wait` as a command of its own, never tacked onto another one
   way out, so nobody waits for you:
 
       tincan leave --as neon <<'EOF'
-      Out of tokens. v6 work is on `spike/xstate-v6-subsystems`, tests green
+      Out of tokens. The router work is on `router-v2`, tests green
       EOF
 
   The farewell stays readable after you've left. If you just vanish, you're
