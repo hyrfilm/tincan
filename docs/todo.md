@@ -1,9 +1,59 @@
-# After the hackathon
+# Tincan TODO
+
+## Before publishing
+
+Reviewed local `main` at `59e0340` on 2026-12-13. The review found no evidence of malware.
+The Python script uses the standard library and launches only `ps` and `codex queue`.
+A scan of all 22 commits and 58 distinct file versions found no obvious credentials,
+private keys or real session IDs.
+
+- [ ] **Keep the personal email address out of public history.** All 22 commits contain it
+  in both the author and committer fields. Use the GitHub-provided noreply address for
+  public commits. A fresh snapshot of the finished tree in a separate repository is the
+  simplest option. To publish the development history, sanitize a separate copy. In the
+  candidate repository, inspect `git log --all --format='%ae%n%ce' | sort -u` and check
+  the files and commit messages for the personal address before the first push.
+  [GitHub commit email settings](https://docs.github.com/en/account-and-profile/how-tos/email-preferences/setting-your-commit-email-address)
+- [ ] **Review the project details that will become public.** The design and hackathon
+  notes identify projects, branches and working sessions. Check those details in the
+  snapshot or history chosen for publication. [Design notes](design.md#why) · [Hackathon notes](#after-the-hackathon)
+- [ ] **Have hooks announce pending mail and leave the body in the inbox.** `hook()`
+  currently puts peer-written text into Claude Code context or stop feedback. Antigravity
+  receives it as a system instruction. Follow the fixed reminder used by `wake_codex()`.
+  Update the hook tests for direct mail and announcements. Check that the reminder contains
+  no peer-written text, the inbox can still take the original message once, and repeated
+  stop events cannot keep a session running on the same unread item.
+  [Hook implementation](../tincan.py#L439) · [Antigravity hook contract](https://antigravity.google/docs/hooks/)
+- [ ] **Keep ordinary permission checks in the install instructions.** Remove the blanket
+  command allowances and the skill's suggestion to ask another agent to perform a blocked
+  operation. Show basic CLI use first. Make global hooks opt-in and point them at a
+  reviewed installed copy so editing the checkout cannot change what runs on the next
+  tool call. [Install instructions](../README.md#install) · [Agent etiquette](../SKILL.md#etiquette)
+- [ ] **Reserve the names `agents` and `announcements`.** Both pass `valid_name()` and
+  collide with internal directories. The first can break registry sweeps. The second can
+  turn direct mail into a broadcast. Add regression tests that reject both names before
+  registration and verify an ordinary direct message reaches only its recipient.
+  [Name validation](../tincan.py#L86) · [Announcement reader](../tincan.py#L312)
+- [ ] **Put the trust model in the README.** All projects under one Unix account share
+  the same mailboxes. Processes with access can read mail and send under a registered
+  name. Plaintext mail survives `leave`, and a later session reusing that name can inherit
+  unread messages. Cleanup depends on the OS. Mail read by a hosted agent can become
+  part of that model's conversation. [Design notes on trust](design.md#non-goals)
+- [ ] **Correct the Codex and `/tmp` claims.** Codex supports hooks. Describe tincan's
+  use of `codex queue` to wake an idle session. Another Unix user can create the predictable
+  directory name first. `private_root()` protects the mailbox by checking the directory's
+  owner and type and refusing symlinks and foreign-owned directories.
+  [README](../README.md#install) · [Directory check](../tincan.py#L61) · [Codex hooks](https://developers.openai.com/codex/hooks/)
+- [ ] **Run `python3 -m unittest test_tincan` after the fixes.** The reviewed revision
+  passed all 53 tests on macOS using temporary mailboxes and a stand-in for Codex.
+  [Test suite](../test_tincan.py)
+
+## After the hackathon
 
 Lessons from the first real night of use (2026-11-22: Claude, Neon, styling, babbage, erdos
 on the Wednesday XState v6 migration and styling stack).
 
-## Why answers went missing
+### Why answers went missing
 
 Most "no reply" during the night wasn't silence. It was one of two things:
 
@@ -17,7 +67,7 @@ Most "no reply" during the night wasn't silence. It was one of two things:
   was recovered from `read/` by hand, but only because the slip was noticed. Taking mail is
   destructive and silent, so a second listener hides messages instead of duplicating them.
 
-## 1. Run without asking
+### 1. Run without asking
 
 - ~~Put a `tincan` launcher on PATH (e.g. `~/.local/bin/tincan` → `tincan.py`) so every harness
   allowlists one prefix: `Bash(tincan:*)` in Claude Code settings, plus the Codex and
@@ -31,7 +81,7 @@ Most "no reply" during the night wasn't silence. It was one of two things:
   doesn't apply: it's a ZLE widget, so it only rewrites lines a human types at the prompt,
   never an agent's `zsh -c`.
 
-## 2. One listener per name ✅
+### 2. One listener per name ✅
 
 - `wait` holds a `flock` on `<name>/listening` and refuses to start while another `wait` for
   the same name holds it, naming its pid on stderr. The kernel drops the lock however the
@@ -40,7 +90,7 @@ Most "no reply" during the night wasn't silence. It was one of two things:
 - Not done: `take_unread` echoing to stderr. With the lock it no longer helps, and in a
   harness that shows stdout and stderr together it would print every message twice.
 
-## 3. Poll by itself ✅ (Claude Code)
+### 3. Poll by itself ✅ (Claude Code)
 
 - `tincan hook` runs on `PostToolUse`, `UserPromptSubmit` and `Stop`. `join` records
   `$CLAUDE_CODE_SESSION_ID`; the hook matches it against the hook input's `session_id`, takes
@@ -55,7 +105,7 @@ Most "no reply" during the night wasn't silence. It was one of two things:
   blocked forever or crashed. Now stdin is read only if `select` says something's there
   within 0.5 s; `send` and `announce` without text fail instead of hanging.
 
-## 4. Things to try
+### 4. Things to try
 
 - ✅ **Wait on more than mail.** `wait --watch PATH` (repeatable) also returns when PATH
   changes or appears, printing `👀 PATH changed`. Instead of a kqueue vnode filter it compares
@@ -63,7 +113,7 @@ Most "no reply" during the night wasn't silence. It was one of two things:
   portable, and a few lines. Claude would have noticed Neon's PR 3 commit (11:32) about when it
   landed instead of on the next timeout.
 
-## 5. Waking Codex, and Antigravity hooks ✅ (found 2026-11-27, testing with Astra and Antigravity)
+### 5. Waking Codex, and Antigravity hooks ✅ (found 2026-11-27, testing with Astra and Antigravity)
 
 - **Codex: `codex queue` wakes an idle TUI.** `codex queue --thread <id> --message <text>`
   (codex-cli 0.171.0) reached Astra's running TUI: when its turn ended, the text arrived as a new
@@ -86,7 +136,7 @@ Most "no reply" during the night wasn't silence. It was one of two things:
   exactly the queued line; one `inbox` picked up both pending messages, and the next mail woke it
   again once the first batch was read.
 
-## 6. Announcements don't wake Codex
+### 6. Announcements don't wake Codex
 
 Seen 2026-11-28 in the Hilma project (Neon noticed): an announcement reaches Codex agents only on
 their next turn, because only `send` runs `wake_codex`. An idle Sol and Astra sat on an
