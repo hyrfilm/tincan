@@ -7,13 +7,16 @@ The Python script uses the standard library and launches only `ps` and `codex qu
 A scan of all 22 commits and 58 distinct file versions found no obvious credentials,
 private keys or real session IDs.
 
-- [ ] **Keep the personal email address out of public history.** All 22 commits contain it
+- [x] **Keep the personal email address out of public history.** All 22 commits contain it
   in both the author and committer fields. Use the GitHub-provided noreply address for
   public commits. A fresh snapshot of the finished tree in a separate repository is the
   simplest option. To publish the development history, sanitize a separate copy. In the
   candidate repository, inspect `git log --all --format='%ae%n%ce' | sort -u` and check
   the files and commit messages for the personal address before the first push.
   [GitHub commit email settings](https://docs.github.com/en/account-and-profile/how-tos/email-preferences/setting-your-commit-email-address)
+  Done 2026-12-13: history rewritten to the GitHub noreply address, which is also the
+  repository's commit address. The public repository must be created fresh, since GitHub
+  keeps force-pushed-over commits reachable by hash.
 - [ ] **Review the project details that will become public.** The design and hackathon
   notes identify projects, branches and working sessions. Check those details in the
   snapshot or history chosen for publication. [Design notes](design.md#why) · [Hackathon notes](#after-the-hackathon)
@@ -46,9 +49,10 @@ private keys or real session IDs.
   directory name first. `private_root()` protects the mailbox by checking the directory's
   owner and type and refusing symlinks and foreign-owned directories.
   [README](../README.md#install) · [Directory check](../tincan.py#L61) · [Codex hooks](https://developers.openai.com/codex/hooks/)
-- [ ] **Run `python3 -m unittest test_tincan` after the fixes.** The reviewed revision
+- [x] **Run `python3 -m unittest test_tincan` after the fixes.** The reviewed revision
   passed all 53 tests on macOS using temporary mailboxes and a stand-in for Codex.
   [Test suite](../test_tincan.py)
+  After the fixes and Neon's review: 61 tests pass on Python 3.9 and 3.14.
 
 ## After the hackathon
 
