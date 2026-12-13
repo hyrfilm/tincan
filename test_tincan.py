@@ -91,6 +91,13 @@ class Registry(Tincan):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.root.parent / "escaped").exists())
 
+    def test_names_of_tincans_own_folders_are_refused(self):
+        for name in ("agents", "announcements"):
+            with self.subTest(name):
+                result = self.run_tincan("join", name)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("reserved", result.stderr)
+
     def test_dead_pid_is_swept(self):
         sleeper = subprocess.Popen(["sleep", "60"])
         self.join("ghost", agent_pid=str(sleeper.pid))

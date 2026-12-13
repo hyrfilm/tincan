@@ -86,6 +86,9 @@ def agent_dir(name):
 def valid_name(name):
     if not NAME.match(name):
         fail(f"{name!r} isn't a name: use lowercase letters, digits and dashes")
+    # Agents' folders sit next to these two, so an agent by either name would mix with them.
+    if name in ("agents", "announcements"):
+        fail(f"{name!r} is reserved for tincan's own folders, pick another name")
     return name
 
 
