@@ -345,8 +345,7 @@ class Announcements(Pair):
             try:
                 self.assertEqual(proc.wait(timeout=5) == 0, ok, args)
             finally:
-                proc.stdin.close()
-                proc.communicate()
+                proc.communicate()  # closes stdin itself; closing it first breaks Python 3.9
         self.assertNotIn("neon", self.who())
 
     def test_leave_without_farewell_announces_nothing(self):
