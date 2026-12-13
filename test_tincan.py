@@ -97,6 +97,7 @@ class Registry(Tincan):
                 result = self.run_tincan("join", name)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("reserved", result.stderr)
+                self.assertNotIn(name, self.who())
 
     def test_dead_pid_is_swept(self):
         sleeper = subprocess.Popen(["sleep", "60"])
@@ -181,6 +182,11 @@ class Mail(Pair):
         self.send("sol", "neon", "Is Claude there? OVER")
         self.assertIn("Is Claude there? OVER", self.inbox("neon"))
         self.assertNotIn("Is Claude there?", self.inbox("neon"))
+
+    def test_mail_reaches_only_its_recipient(self):
+        self.join("astra")
+        self.send("sol", "neon", "Just for Neon OVER")
+        self.assertNotIn("Just for Neon", self.inbox("astra"))
 
     def test_send_requires_over_or_out(self):
         result = self.send("sol", "neon", "Is Claude there?")
@@ -367,9 +373,6 @@ class Announcements(Pair):
         self.assertIn("Anyone able to curl the RNBO docs?", out)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class ClaudeCodeHook(Tincan):
     """`tincan hook` reads Claude Code's hook input and tells the session it has mail."""
@@ -555,3 +558,7 @@ class CodexWakeUp(Tincan):
     def test_other_agents_are_never_queued(self):
         self.run_tincan("send", "--as", "astra", "sol", "Hi OVER", codex=self.fake_codex)
         self.assertEqual(self.queued(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
