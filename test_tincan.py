@@ -424,6 +424,26 @@ class ClaudeCodeHook(Tincan):
         self.run_tincan("send", "--as", "sol", "neon", "Three OVER")
         self.assertIsNotNone(self.hook("PostToolUse"))
 
+    def test_a_rejoined_session_hears_of_mail_its_predecessor_never_read(self):
+        self.run_tincan("send", "--as", "sol", "neon", "Still there? OVER")
+        self.hook("PostToolUse")
+        self.run_tincan("leave", "--as", "neon")
+        self.join("neon", CLAUDE_CODE_SESSION_ID="session-neon-2")
+        self.assertIsNotNone(self.hook("PostToolUse", session="session-neon-2"))
+
+    def test_waiting_for_one_reply_doesnt_repeat_the_note_for_other_mail(self):
+        self.join("astra")
+        self.run_tincan("send", "--as", "astra", "neon", "One OVER")
+        self.hook("PostToolUse")
+        self.run_tincan("send", "--as", "neon", "sol", "Quick question OVER", "--wait", "1")
+        self.assertIsNone(self.hook("PostToolUse"))
+
+    def test_a_hook_without_a_session_hears_nobodys_mail(self):
+        self.run_tincan("send", "--as", "neon", "sol", "Hi OVER")  # sol has no session
+        result = self.run_tincan("hook", stdin=json.dumps(
+            {"session_id": None, "hook_event_name": "PostToolUse"}))
+        self.assertEqual((result.returncode, result.stdout), (0, ""))
+
     def test_quiet_for_sessions_not_on_the_line(self):
         self.run_tincan("send", "--as", "neon", "sol", "Hi OVER")
         self.assertIsNone(self.hook("PostToolUse", session="session-elsewhere"))

@@ -176,6 +176,8 @@ def join(name):
     # macOS's nightly tmp_cleaner deletes a lapsed agent's registration but not its FIFO.
     (home / "telephone").unlink(missing_ok=True)
     os.mkfifo(home / "telephone", 0o600)
+    # A new session hasn't been told about the mail waiting for it.
+    (home / "woken").unlink(missing_ok=True)
     harness, session = harness_session(tool)
     for file, value in (("session", session), ("harness", harness)):
         if session:
@@ -298,12 +300,15 @@ def take_unread(name, sender=None, peek=False):
     (left in place when peeking). Without a sender filter, new announcements from
     others come along too."""
     mailbox = agent_dir(name) / "mailbox"
-    if not peek:  # whoever takes the mail now has been woken
+    paths = [path for path in sorted(mailbox.glob("[0-9]*.txt"))
+             if not sender or sender_of(path) == sender]
+    # Whoever takes the mail now has been woken. Waiting on one sender takes nothing
+    # else, so it leaves the flag for the rest. Cleared before taking, so mail that
+    # arrives meanwhile wakes them again.
+    if not peek and (paths or not sender):
         (agent_dir(name) / "woken").unlink(missing_ok=True)
     taken = []
-    for path in sorted(mailbox.glob("[0-9]*.txt")):
-        if sender and sender_of(path) != sender:
-            continue
+    for path in paths:
         # Claim it first: if someone else takes it meanwhile, only one rename wins.
         claimed = path if peek else mailbox / "read" / path.name
         try:
@@ -469,7 +474,8 @@ def hook():
             session, kind, speak = event["session_id"], event["hook_event_name"], CLAUDE_HOOKS
     except (ValueError, KeyError, TypeError):
         return  # not hook input we understand; stay out of the way
-    if kind not in speak or not agents().is_dir():
+    # No session id would match every agent that joined without one.
+    if kind not in speak or not session or not agents().is_dir():
         return
     names = [path.name for path in sorted(agents().iterdir())
              if session_of(path.name) == session]
