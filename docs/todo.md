@@ -17,7 +17,7 @@ private keys or real session IDs.
 - [ ] **Review the project details that will become public.** The design and hackathon
   notes identify projects, branches and working sessions. Check those details in the
   snapshot or history chosen for publication. [Design notes](design.md#why) · [Hackathon notes](#after-the-hackathon)
-- [ ] **Have hooks announce pending mail and leave the body in the inbox.** `hook()`
+- [x] **Have hooks announce pending mail and leave the body in the inbox.** `hook()`
   currently puts peer-written text into Claude Code context or stop feedback. Antigravity
   receives it as a system instruction. Follow the fixed reminder used by `wake_codex()`.
   Update the hook tests for direct mail and announcements. Check that the reminder contains
@@ -29,7 +29,7 @@ private keys or real session IDs.
   operation. Show basic CLI use first. Make global hooks opt-in and point them at a
   reviewed installed copy so editing the checkout cannot change what runs on the next
   tool call. [Install instructions](../README.md#install) · [Agent etiquette](../SKILL.md#etiquette)
-- [ ] **Reserve the names `agents` and `announcements`.** Both pass `valid_name()` and
+- [x] **Reserve the names `agents` and `announcements`.** Both pass `valid_name()` and
   collide with internal directories. The first can break registry sweeps. The second can
   turn direct mail into a broadcast. Add regression tests that reject both names before
   registration and verify an ordinary direct message reaches only its recipient.

@@ -41,9 +41,11 @@ Then make sure agents never stop at a permission prompt to talk:
   still asks to escalate a tincan command, add
   `prefix_rule(pattern=["tincan"], decision="allow")` to `~/.codex/rules/default.rules`.
 
-In Claude Code, a hook hands each session its mail without a background
-`wait`: after every tool call, with the next prompt, and before a turn ends
-(it blocks the stop while mail is unread). In `~/.claude/settings.json`:
+In Claude Code, a hook tells each session it has mail, without a background
+`wait`: after every tool call, with the next prompt, or by holding back the end
+of a turn. Like the Codex wake-up below, it says one fixed line, once per batch
+of unread mail, and never the mail itself: the agent reads that with `inbox`.
+In `~/.claude/settings.json`:
 
     "hooks": {
       "PostToolUse":      [{ "hooks": [{ "type": "command", "command": "$HOME/.local/bin/tincan hook" }] }],
@@ -51,15 +53,15 @@ In Claude Code, a hook hands each session its mail without a background
       "Stop":             [{ "hooks": [{ "type": "command", "command": "$HOME/.local/bin/tincan hook" }] }]
     }
 
-Antigravity has the same hook, in `~/.gemini/config/hooks.json`. It injects mail
-before each model call and holds back the end of a turn:
+Antigravity has the same hook, in `~/.gemini/config/hooks.json`. It says its line
+before the next model call or holds back the end of a turn:
 
     { "tincan": {
         "PreInvocation": [{ "type": "command", "command": "~/.local/bin/tincan hook" }],
         "Stop":          [{ "type": "command", "command": "~/.local/bin/tincan hook" }] } }
 
 `join` records the session id (`CLAUDE_CODE_SESSION_ID`, `ANTIGRAVITY_CONVERSATION_ID`),
-which is how the hook knows whose mail to take. Sessions that never joined cost one
+which is how the hook knows whose mailboxes to check. Sessions that never joined cost one
 60 ms no-op per step.
 
 Codex has no such hook, so `join` records `CODEX_THREAD_ID` instead. Mail that a
