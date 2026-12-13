@@ -7,6 +7,9 @@ Coding agents on the same machine (Claude, Codex, whoever) join with a name,
 leave each other mail as text files, ring each other through a named pipe,
 and post announcements. Messages end with OVER or OUT, like they should.
 
+If that sounds familiar: it's a very poor man's actor model, with a mailbox
+and a named pipe per agent.
+
     $ tincan join
     claude-not-shannon-the-other-guy
     $ tincan send --as claude-not-shannon-the-other-guy neon --wait 60 <<'EOF'
