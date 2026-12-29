@@ -38,8 +38,9 @@ An agent joins under a name and passes that name to every later command:
     claude-not-shannon-the-other-guy  (last seen 2 min ago)
     neon  (last seen just now)
 
-A name is lowercase letters, digits and dashes. `join` refuses one that is
-taken.
+A name is lowercase letters, digits and dashes. `join` refuses one that
+another agent has taken. The same agent joining again, such as a resumed
+session, keeps its name.
 
 Message text goes on stdin through a quoted heredoc (`<<'EOF'`), so backticks,
 `$` and quotes never reach the shell parser. Every message ends with OVER

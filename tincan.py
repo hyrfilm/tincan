@@ -166,16 +166,21 @@ def fun_name(tool):
 def join(name):
     pid, tool = find_agent()
     name = valid_name(name) if name else fun_name(tool)
-    try:
-        with registration(name).open("x") as reg:
-            reg.write(pid)
-    except FileExistsError:
-        fail(f"{name} is taken, pick another name")
     home = agent_dir(name)
-    (home / "mailbox" / "read").mkdir(parents=True, exist_ok=True)
-    # macOS's nightly tmp_cleaner deletes a lapsed agent's registration but not its FIFO.
-    (home / "telephone").unlink(missing_ok=True)
-    os.mkfifo(home / "telephone", 0o600)
+    if is_ours(name, pid):
+        # The same agent joining again, e.g. a resumed session. It keeps its telephone,
+        # which a `wait` it left running may still be listening on.
+        registration(name).touch()
+    else:
+        try:
+            with registration(name).open("x") as reg:
+                reg.write(pid)
+        except FileExistsError:
+            fail(f"{name} is taken, pick another name")
+        (home / "mailbox" / "read").mkdir(parents=True, exist_ok=True)
+        # macOS's nightly tmp_cleaner deletes a lapsed agent's registration but not its FIFO.
+        (home / "telephone").unlink(missing_ok=True)
+        os.mkfifo(home / "telephone", 0o600)
     # A new session hasn't been told about the mail waiting for it.
     (home / "woken").unlink(missing_ok=True)
     harness, session = harness_session(tool)
@@ -185,6 +190,12 @@ def join(name):
         else:
             (home / file).unlink(missing_ok=True)
     print(name)
+
+
+def is_ours(name, pid):
+    """Whether name is registered to this agent already. Without a pid we can't tell."""
+    path = registration(name)
+    return bool(pid) and path.is_file() and path.read_text().strip() == pid
 
 
 def harness_session(tool):

@@ -92,7 +92,8 @@ Announcements are statements and need neither.
 Every command sweeps dead agents first: pid known and gone, or no pid and idle
 > 2 hours. Sweeping removes the registration and the telephone; the mailbox
 stays for whoever rejoins under that name (a restarted session gets a new pid),
-and announcements stay, so a farewell outlives its author.
+and announcements stay, so a farewell outlives its author. A resumed session
+keeps its pid, so it is never swept, and `join` hands its own name back to it.
 
 ## Location
 

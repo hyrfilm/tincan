@@ -84,7 +84,15 @@ class Registry(Tincan):
 
     def test_join_taken_name_fails(self):
         self.join("neon")
-        self.assertNotEqual(self.run_tincan("join", "neon").returncode, 0)
+        another_agent = str(os.getppid())  # alive for as long as the test runs
+        result = self.run_tincan("join", "neon", agent_pid=another_agent)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("taken", result.stderr)
+
+    def test_the_same_agent_can_join_its_name_again(self):
+        # A resumed session is the same agent process, still registered under its name.
+        self.join("neon")
+        self.assertEqual(self.run_tincan("join", "neon").stdout.strip(), "neon")
 
     def test_invalid_name_rejected(self):
         result = self.run_tincan("join", "../escaped")
@@ -211,6 +219,15 @@ class Mail(Pair):
     def test_wait_receives_live_message(self):
         waiting = self.start_tincan("wait", "--as", "neon", "--timeout", "10")
         self.wait_until_listening("neon")
+        sent = self.send("sol", "neon", "Navier-Stokes is solved OVER")
+        out, _ = waiting.communicate(timeout=5)
+        self.assertIn("live", sent.stdout)
+        self.assertIn("Navier-Stokes is solved OVER", out)
+
+    def test_joining_again_keeps_a_running_wait_listening(self):
+        waiting = self.start_tincan("wait", "--as", "neon", "--timeout", "10")
+        self.wait_until_listening("neon")
+        self.join("neon")
         sent = self.send("sol", "neon", "Navier-Stokes is solved OVER")
         out, _ = waiting.communicate(timeout=5)
         self.assertIn("live", sent.stdout)
